@@ -1,0 +1,24 @@
+# 算法独立环境依赖清单（.venv-algo）
+# 生成方式：uv pip freeze --python .venv-algo/bin/python
+# 生成时间：2026-11-24
+# 环境：macOS (Apple Silicon arm64) / Python 3.12.15 (uv 管理)
+#
+# 说明：
+#   1. 本文件仅描述「算法验证/推理环境」.venv-algo，供 LightGBM / scikit-learn
+#      模型推理使用；**主服务 .venv 未变更**，继续使用根目录 requirements.txt。
+#   2. 版本对齐 origin/algorithm @384a360 的训练环境（其 requirements.txt 记录
+#      numpy==2.4.6 / pandas==3.0.3 / scikit-learn==1.9.0 / lightgbm==4.7.0 /
+#      joblib==1.5.3），Python 侧由 3.14.6(Anaconda) 调整为 3.12.15(uv)。
+#   3. macOS arm64 下 LightGBM 需要 libomp；处理方式见 docs/algorithm_environment.md。
+#   4. 本环境当前**不含** FastAPI/uvicorn/redis/PyJWT —— 算法层与 Web 服务层依赖隔离。
+
+joblib==1.5.3
+lightgbm==4.7.0
+narwhals==2.29.0
+numpy==2.4.6
+pandas==3.0.3
+python-dateutil==4.0.0
+scikit-learn==1.9.0
+scipy==1.18.1
+threadpoolctl==3.8.0
+tzdata==2026.6

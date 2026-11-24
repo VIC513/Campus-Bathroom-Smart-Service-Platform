@@ -22,6 +22,7 @@ __pycache__/
 # Python 虚拟环境（不可提交）
 .venv/
 venv/
+.venv-algo/
 
 # Office 临时锁文件
 ~$*
