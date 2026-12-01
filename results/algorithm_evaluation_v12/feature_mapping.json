@@ -1,0 +1,91 @@
+{
+  "phase": "1.7D",
+  "model_feature_order": [
+    "queue_len",
+    "free_stalls",
+    "load_per_stall",
+    "hour_seg",
+    "is_peak",
+    "weekend",
+    "gender_F"
+  ],
+  "avg_duration_min_model": 20.69,
+  "avg_duration_min_backend": 18.83,
+  "mapping": [
+    {
+      "model_feature": "queue_len",
+      "backend_source": "Redis 队列长度（QUEUE_KEY=list 长度）",
+      "definition": "当前排队人数（不含正在洗浴者）",
+      "verifiable": true,
+      "caveat": "需确认是否包含即将被分配的本用户"
+    },
+    {
+      "model_feature": "free_stalls",
+      "backend_source": "Redis 隔间状态中 status==idle 的数量",
+      "definition": "取号时刻空闲隔间数（可用且无人使用）",
+      "verifiable": true,
+      "caveat": "训练口径为取号时刻；需确认与后端“当前时刻”等价"
+    },
+    {
+      "model_feature": "load_per_stall",
+      "backend_source": "内部派生 queue_len/(free_stalls+1)",
+      "definition": "负载密度",
+      "verifiable": true,
+      "caveat": "后端无需传入"
+    },
+    {
+      "model_feature": "hour_seg",
+      "backend_source": "系统时间→encode_hour",
+      "definition": "0=午休 1=课后 2=晚间 3=晚高峰 4=其他",
+      "verifiable": true,
+      "caveat": "由 hour 派生"
+    },
+    {
+      "model_feature": "is_peak",
+      "backend_source": "系统时间",
+      "definition": "21<=hour<23",
+      "verifiable": true,
+      "caveat": "测试集高峰标签用于分档评价"
+    },
+    {
+      "model_feature": "weekend",
+      "backend_source": "系统日期",
+      "definition": "是否周末",
+      "verifiable": true,
+      "caveat": ""
+    },
+    {
+      "model_feature": "gender_F",
+      "backend_source": "固定 1（女生楼）",
+      "definition": "是否女生",
+      "verifiable": true,
+      "caveat": "girl_F 贡献为 0（消融 E=D）"
+    }
+  ],
+  "removed_features": [
+    {
+      "name": "temperature",
+      "reason": "线上无实时数据源；消融删除后 MAE 下降"
+    },
+    {
+      "name": "avg_duration",
+      "reason": "线上无滚动均值；规则层改用固定常量 20.69"
+    },
+    {
+      "name": "is_fault_area",
+      "reason": "后验信息目标泄漏，v1.1.0 删除"
+    }
+  ],
+  "stall_state_mapping": {
+    "idle": "计入 free_stalls",
+    "reserved": "不计入 free_stalls（已占用）",
+    "occupied": "不计入 free_stalls",
+    "cleaning": "不计入 free_stalls（不可用）",
+    "fault": "不计入 free_stalls（不可用）"
+  },
+  "open_questions": [
+    "free_stalls 训练口径为“取号时刻”；后端取当前 idle_count 是否等价？",
+    "queue_len 是否包含正在被分配的本用户？",
+    "常量 20.69（模型）与 18.83（后端 SIM_CONFIG）不一致，规则降级公式需统一"
+  ]
+}

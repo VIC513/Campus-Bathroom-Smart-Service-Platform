@@ -1,0 +1,214 @@
+{
+  "phase": "1.7G",
+  "anomaly_detection": {
+    "n_eval": 3292,
+    "n_fault": 114,
+    "with_water_full_detect": {
+      "tp": 2,
+      "fp": 34,
+      "fn": 112,
+      "tn": 3144,
+      "recall": 0.0175,
+      "precision": 0.0556,
+      "f1": 0.0267,
+      "false_positive_rate": 0.0107
+    },
+    "with_water_ml_only": {
+      "tp": 2,
+      "fp": 34,
+      "fn": 112,
+      "tn": 3144,
+      "recall": 0.0175,
+      "precision": 0.0556,
+      "f1": 0.0267,
+      "false_positive_rate": 0.0107
+    },
+    "degraded_no_water_full_detect": {
+      "tp": 1,
+      "fp": 7,
+      "fn": 113,
+      "tn": 3171,
+      "recall": 0.0088,
+      "precision": 0.125,
+      "f1": 0.0164,
+      "false_positive_rate": 0.0022
+    },
+    "teammate_report": {
+      "with_water": {
+        "recall": 0.0175,
+        "false_positive_rate": 0.0107
+      },
+      "without_water_degraded": {
+        "recall": 0.0088,
+        "false_positive_rate": 0.0022
+      },
+      "duration_only_rule": {
+        "recall": 0.0088,
+        "false_positive_rate": 0.0009,
+        "rule": "duration>60min 或 duration>均值+3σ"
+      }
+    },
+    "recall_definition": "recall = 被判定异常的故障会话 / 全部故障会话；故障标签来自仿真 is_fault（用户反馈类），传感器特征难以识别",
+    "water_missing_behavior": "water_usage_l=None → degraded=True，跳过用水规则，ML 用训练中位数替代",
+    "duration_rule": "duration_min>60 或 duration>μ+3σ（需 history_durations）",
+    "responsibility": "线上故障判定以用户反馈为唯一依据；本模块仅离线验证/内部巡检"
+  },
+  "anomaly_standard_examples": [
+    {
+      "name": "正常会话",
+      "duration_min": 15.0,
+      "water_usage_l": 80.0,
+      "hour": 20,
+      "is_anomaly": false,
+      "reason": "正常",
+      "degraded": false
+    },
+    {
+      "name": "超长占用",
+      "duration_min": 75.0,
+      "water_usage_l": 90.0,
+      "hour": 21,
+      "is_anomaly": true,
+      "reason": "超长占用(75min > 60min); 时长离群(75min > μ+3σ=50.1)",
+      "degraded": false
+    },
+    {
+      "name": "用水异常偏低",
+      "duration_min": 20.0,
+      "water_usage_l": 2.0,
+      "hour": 20,
+      "is_anomaly": true,
+      "reason": "用水量异常偏低，疑似阀门故障",
+      "degraded": false
+    },
+    {
+      "name": "用水异常偏高",
+      "duration_min": 18.0,
+      "water_usage_l": 600.0,
+      "hour": 19,
+      "is_anomaly": true,
+      "reason": "用水量异常偏高，疑似漏水",
+      "degraded": false
+    }
+  ],
+  "cross_area": {
+    "areas": {
+      "A": {
+        "walk_min": 0,
+        "stalls": 15
+      },
+      "B": {
+        "walk_min": 3,
+        "stalls": 10
+      },
+      "C": {
+        "walk_min": 8,
+        "stalls": 20
+      }
+    },
+    "walk_threshold_min": 3,
+    "min_improve_min": 5.0,
+    "strategy": "cost = wait_min + walk_min；排序取最优；walk>阈值不推荐；节省<min_improve 不推荐",
+    "scenarios": [
+      {
+        "case": "A区拥挤B区空闲",
+        "result": {
+          "recommend": true,
+          "target_area": "B",
+          "reason": "B 区等待 5 分钟+步行 3 分钟，比当前区域节省约 32 分钟",
+          "saving_min": 32.0,
+          "ranking": [
+            {
+              "area_id": "B",
+              "wait_min": 5,
+              "walk_min": 3,
+              "cost": 8
+            },
+            {
+              "area_id": "C",
+              "wait_min": 2,
+              "walk_min": 8,
+              "cost": 10
+            },
+            {
+              "area_id": "A",
+              "wait_min": 40,
+              "walk_min": 0,
+              "cost": 40
+            }
+          ]
+        }
+      },
+      {
+        "case": "差别不大不推荐",
+        "result": {
+          "recommend": false,
+          "target_area": null,
+          "reason": "跨区仅节省 -1.0 分钟，不值得折腾",
+          "saving_min": -1.0,
+          "ranking": [
+            {
+              "area_id": "A",
+              "wait_min": 10,
+              "walk_min": 0,
+              "cost": 10
+            },
+            {
+              "area_id": "B",
+              "wait_min": 8,
+              "walk_min": 3,
+              "cost": 11
+            },
+            {
+              "area_id": "C",
+              "wait_min": 6,
+              "walk_min": 8,
+              "cost": 14
+            }
+          ]
+        }
+      },
+      {
+        "case": "步行超阈值(仅C可用)",
+        "result": {
+          "recommend": false,
+          "target_area": null,
+          "reason": "最近备选区域步行需 8 分钟，超过 3 分钟阈值",
+          "saving_min": 0.0,
+          "ranking": [
+            {
+              "area_id": "C",
+              "wait_min": 1,
+              "walk_min": 8,
+              "cost": 9
+            },
+            {
+              "area_id": "A",
+              "wait_min": 40,
+              "walk_min": 0,
+              "cost": 40
+            }
+          ]
+        }
+      },
+      {
+        "case": "无其他候选区域",
+        "result": {
+          "recommend": false,
+          "target_area": null,
+          "reason": "无其他候选区域",
+          "saving_min": 0.0,
+          "ranking": [
+            {
+              "area_id": "A",
+              "wait_min": 40,
+              "walk_min": 0,
+              "cost": 40
+            }
+          ]
+        }
+      }
+    ],
+    "integration_policy": "module_kept_not_integrated（缺真实多区域步行/等待数据）"
+  }
+}

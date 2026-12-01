@@ -1,0 +1,15 @@
+{
+  "phase": "1.7F",
+  "teammate_peak_gt30_abandon_rate_pct": 73.06,
+  "selection_bias": {
+    "exists": true,
+    "reason": "监督标签仅含 served（完成会话）；abandoned 用户不产生完成标签，高负载档放弃率高 → 训练/评价样本被“愿意等待者”选择，存在选择偏差",
+    "impact": "高负载(>30)预测目标实为“愿意等待者获得服务前的等待”，不代表全体到访者的真实等待体验"
+  },
+  "prediction_target": "获得服务前的等待时间（served 子群），非离开队列前的时间",
+  "applicability": {
+    "low_load(q<=5)": "放弃率低，偏差小，预测适用范围可靠",
+    "high_load(q>30)": "放弃率 73%-82%，选择偏差大，预测仅代表 served 子群，应作为保守上界参考"
+  },
+  "not_done": "本轮不开展删失感知建模/重训（用户约束）"
+}

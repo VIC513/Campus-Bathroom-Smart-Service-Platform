@@ -1,0 +1,9 @@
+﻿layer,mode,n_calls,total_ms,ms_per_call,rows_per_sec,p50_ms,p95_ms
+rule,single,300,1.178,0.0039,254597.0,0.0038,0.004
+statistical,single,300,15.033,0.0501,19956.4,0.0487,0.0575
+lightgbm,single,300,65.453,0.2182,4583.5,0.216,0.2368
+predict(),single,300,300.843,1.0028,997.2,0.9935,1.0909
+rule,batch,3292,0.013,4e-06,258196175.2,,
+statistical,batch,3292,157.969,0.047986,20839.6,,
+lightgbm,batch,3292,5.301,0.00161,621010.0,,
+predict(),batch,3292,6.685,0.002031,492433.5,,

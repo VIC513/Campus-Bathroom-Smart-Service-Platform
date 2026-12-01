@@ -1,0 +1,31 @@
+{
+  "sandbox": "/private/tmp/algo_v12_sandbox",
+  "copied": {
+    "wait_time_predictor.py": 35342,
+    "anomaly_detector.py": 5817,
+    "recommender.py": 5550,
+    "integration_contract.py": 21040,
+    "wait_time_model.pkl": 962546,
+    "wait_time_model_v1.2.0.pkl": 962546,
+    "anomaly_model.pkl": 1217074,
+    "anomaly_model_v1.2.0.pkl": 1217074,
+    "integration_samples.json": 37381,
+    "training_meta.json": 4515,
+    "model_manifest.json": 2322,
+    "feature_ablation.csv": 1056,
+    "legacy_comparison.csv": 870,
+    "model_comparison_v4.csv": 2241,
+    "high_load_report_v3.csv": 5355,
+    "censoring_report.csv": 1112,
+    "inference_time.csv": 410,
+    "anomaly_report.json": 2435,
+    "sim_base_logs.csv": 2816014,
+    "sim_peak_logs.csv": 1050206,
+    "sim_test_logs.csv": 404615,
+    "sim_base_queue_events.csv": 1670195,
+    "sim_peak_queue_events.csv": 1144032,
+    "sim_test_queue_events.csv": 377854
+  },
+  "missing": [],
+  "n_copied": 24
+}

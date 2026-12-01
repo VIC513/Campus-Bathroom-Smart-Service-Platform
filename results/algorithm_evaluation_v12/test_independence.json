@@ -1,0 +1,10 @@
+{
+  "phase": "1.7E",
+  "test_source": "sim_test_logs.csv (seed=20261125)",
+  "training_source": "sim_base_logs.csv + sim_peak_logs.csv (seed=20261124)",
+  "test_scenarios_in_training": [],
+  "overlap_note": "训练仅用 sim_base/sim_peak；sim_test 场景标签('test')不在训练集内",
+  "py_version_note": "测试集由组员在 Python 3.14.6 生成；本轮未重生成",
+  "used_in_model_selection": "静态核查 train_pipeline.py：模型选择仅用验证集(训练集内 8:2)，sim_test 仅用于最终评价函数 evaluate_independent_test",
+  "evidence_level": "medium（仿真域内独立；非真实业务数据；未参与选择）"
+}

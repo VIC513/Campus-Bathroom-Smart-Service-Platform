@@ -1,0 +1,21 @@
+{
+  "generated_at": "2026-12-01T11:15:08.638962",
+  "sandbox": "/private/tmp/algo_v12_sandbox",
+  "algo_dir": "/private/tmp/algo_v12",
+  "out_dir": "/Users/vic/Campus-Bathroom-Smart-Service-Platform/results/algorithm_evaluation_v12",
+  "gates": {
+    "G1": "PASS",
+    "G2": "PASS",
+    "G3": "PASS",
+    "G4": "PASS",
+    "G5": "PASS"
+  },
+  "wait_model_loaded": true,
+  "anomaly_model_loaded": true,
+  "standard_cases_fail": 0,
+  "ml_vs_stat_gain_pct": 18.28,
+  "n_test": 3292,
+  "q_max_test": 32.0,
+  "n_test_queue_gt47": 0,
+  "queue_continuity_max_jump": 14.0
+}

@@ -1,0 +1,28 @@
+{
+  "phase": "1.7E",
+  "n_batch": 3292,
+  "n_non_finite": 0,
+  "inference_failure_rate_pct": 0.0,
+  "single_latency_ms": {
+    "rule": {
+      "p50_ms": 0.0038,
+      "p95_ms": 0.004,
+      "mean_ms": 0.0039
+    },
+    "statistical": {
+      "p50_ms": 0.0487,
+      "p95_ms": 0.0575,
+      "mean_ms": 0.0501
+    },
+    "lightgbm": {
+      "p50_ms": 0.216,
+      "p95_ms": 0.2368,
+      "mean_ms": 0.2182
+    },
+    "predict()": {
+      "p50_ms": 0.9935,
+      "p95_ms": 1.0909,
+      "mean_ms": 1.0028
+    }
+  }
+}

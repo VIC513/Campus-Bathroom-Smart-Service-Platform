@@ -1,0 +1,36 @@
+{
+  "phase": "1.7E",
+  "scope": "independent_test(overall)",
+  "statistical_mae": 1.4069,
+  "lightgbm_mae": 1.1497,
+  "predict_mae": 1.15,
+  "gain_min": 0.2572,
+  "gain_pct": 18.28,
+  "teammate_gain_pct": 18.3,
+  "teammate_metrics_test": {
+    "rule": {
+      "n": 3292,
+      "mae_min": 4.8854,
+      "rmse_min": 8.3894,
+      "bias_min": 4.7922
+    },
+    "statistical": {
+      "n": 3292,
+      "mae_min": 1.4069,
+      "rmse_min": 2.3604,
+      "bias_min": 0.755
+    },
+    "lightgbm": {
+      "n": 3292,
+      "mae_min": 1.1497,
+      "rmse_min": 2.0153,
+      "bias_min": 0.2968
+    },
+    "predict()": {
+      "n": 3292,
+      "mae_min": 1.15,
+      "rmse_min": 2.0159,
+      "bias_min": 0.3001
+    }
+  }
+}

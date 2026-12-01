@@ -1,0 +1,49 @@
+{
+  "phase": "1.7A",
+  "wait_model": {
+    "loaded": true,
+    "load_ms": 4.45,
+    "first_infer_ms": 16.639,
+    "first_prediction_min": 6.8,
+    "model_version": "v1.2.0",
+    "backend": "LightGBM",
+    "feature_cols": [
+      "queue_len",
+      "free_stalls",
+      "load_per_stall",
+      "hour_seg",
+      "is_peak",
+      "weekend",
+      "gender_F"
+    ],
+    "default_layer": "ml",
+    "is_trained": true,
+    "total_stalls": 15,
+    "max_wait_min": 60.0,
+    "avg_duration_min": 20.69,
+    "queue_train_max": 47.0,
+    "class_modules": {
+      "WaitTimePredictor": "wait_time_predictor",
+      "baseline": "wait_time_predictor",
+      "calibrator": "wait_time_predictor",
+      "ml": "wait_time_predictor"
+    },
+    "error": null
+  },
+  "anomaly_model": {
+    "loaded": true,
+    "load_ms": 6.0,
+    "first_infer_ms": 3.611,
+    "first_detect": {
+      "is_anomaly": false,
+      "reason": "正常",
+      "score": -0.43862065354239743,
+      "degraded": false,
+      "timestamp": "2026-12-01T11:14:29.148515"
+    },
+    "is_trained": true,
+    "class_module": "anomaly_detector",
+    "water_median": 135.7,
+    "error": null
+  }
+}

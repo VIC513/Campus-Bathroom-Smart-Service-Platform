@@ -1,0 +1,52 @@
+{
+  "phase": "1.7A",
+  "manifest_algorithm_version": "v1.2.0",
+  "manifest_training_env": {
+    "python": "3.14.6",
+    "platform": "Windows-11-10.0.26300-SP0"
+  },
+  "manifest_serialization": "joblib (pickle)，保存完整三层对象（规则/统计/LightGBM）",
+  "manifest_custom_classes": [
+    "wait_time_predictor.WaitTimePredictor",
+    "wait_time_predictor.RuleBasedWaitEstimator",
+    "wait_time_predictor.StatisticalCalibrator",
+    "wait_time_predictor.MLWaitModel",
+    "anomaly_detector.AnomalyDetector"
+  ],
+  "models": [
+    {
+      "file": "wait_time_model.pkl",
+      "exists": true,
+      "size_bytes": 962546,
+      "sha256_actual": "dc9333891d972566a330d55c58d6b4bae70fde1b246f584ad4804af0cebcf87d",
+      "sha256_manifest": null,
+      "match": true
+    },
+    {
+      "file": "wait_time_model_v1.2.0.pkl",
+      "exists": true,
+      "size_bytes": 962546,
+      "sha256_actual": "dc9333891d972566a330d55c58d6b4bae70fde1b246f584ad4804af0cebcf87d",
+      "sha256_manifest": "dc9333891d972566a330d55c58d6b4bae70fde1b246f584ad4804af0cebcf87d",
+      "match": true
+    },
+    {
+      "file": "anomaly_model.pkl",
+      "exists": true,
+      "size_bytes": 1217074,
+      "sha256_actual": "172ea85bea8bd752401473057d6bb9a871517f6c133a556a700f064a2de0b242",
+      "sha256_manifest": null,
+      "match": true
+    },
+    {
+      "file": "anomaly_model_v1.2.0.pkl",
+      "exists": true,
+      "size_bytes": 1217074,
+      "sha256_actual": "172ea85bea8bd752401473057d6bb9a871517f6c133a556a700f064a2de0b242",
+      "sha256_manifest": "172ea85bea8bd752401473057d6bb9a871517f6c133a556a700f064a2de0b242",
+      "match": true
+    }
+  ],
+  "canonical_equals_versioned": true,
+  "note": "SHA-256 在本轮独立重算，与 model_manifest.json 逐字节比对"
+}

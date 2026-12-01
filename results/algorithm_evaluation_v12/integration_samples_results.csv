@@ -1,0 +1,9 @@
+﻿id,input,expected_range_min,unit,special_handling,actual_wait_min,layer,warnings,status,pass
+C1_零排队且有空闲,"{""queue_len"": 0, ""free_stalls"": 8, ""hour"": 15, ""is_weekend"": 0, ""gender"": ""F""}","[0.0, 0.5]",分钟,无需等待，规则层与模型均应输出 0,0.0,ml,,ok,True
+C2_正常低负载,"{""queue_len"": 2, ""free_stalls"": 5, ""hour"": 20, ""is_weekend"": 0, ""gender"": ""F""}","[0.0, 3.0]",分钟,空闲隔间足以吸收队列,2.1,ml,,ok,True
+C3_中等负载,"{""queue_len"": 6, ""free_stalls"": 2, ""hour"": 20, ""is_weekend"": 0, ""gender"": ""F""}","[1.0, 7.0]",分钟,净排队 4 人，按 15 个隔间并行消化,3.2,ml,,ok,True
+C4_高峰期高负载,"{""queue_len"": 12, ""free_stalls"": 0, ""hour"": 21, ""is_weekend"": 0, ""gender"": ""F""}","[5.0, 20.0]",分钟,晚高峰 21-23 点，全部隔间占用,8.2,ml,,ok,True
+C5_无空闲隔间,"{""queue_len"": 8, ""free_stalls"": 0, ""hour"": 21, ""is_weekend"": 0, ""gender"": ""F""}","[3.0, 15.0]",分钟,规则层加入 avg/(N+1) 首台释放期望，不发散,6.1,ml,,ok,True
+C6_部分隔间故障,"{""queue_len"": 5, ""free_stalls"": 1, ""hour"": 20, ""is_weekend"": 0, ""gender"": ""F"", ""is_fault_area"": 1}","[1.0, 12.0]",分钟,故障隔间不计入 free_stalls；is_fault_area 为旧参数被忽略,3.2,ml,,ok,True
+C7_特征缺失,"{""queue_len"": 6, ""hour"": 21, ""gender"": ""F""}","[0.0, 25.0]",分钟,free_stalls 缺失按 0（保守）处理，warnings 标注,4.8,ml,free_stalls 缺失，按 0（保守）处理,ok,True
+C8_非法输入,"{""queue_len"": 6, ""free_stalls"": 2, ""hour"": 25, ""is_weekend"": 0, ""gender"": ""F""}",,分钟,hour=25 非法 → 抛 ValueError，由适配层捕获并降级规则层,,rule_fallback,ValueError: hour 必须为 0~23 的整数，收到 25,rejected,EXPECTED_REJECT

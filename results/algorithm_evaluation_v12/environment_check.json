@@ -1,0 +1,18 @@
+{
+  "phase": "1.7A",
+  "generated_at": "2026-12-01T11:14:24.787483",
+  "python_version": "3.12.15",
+  "python_executable": "/Users/vic/Campus-Bathroom-Smart-Service-Platform/.venv-algo/bin/python",
+  "platform": "macOS-27.2.1-arm64-arm-64bit",
+  "machine": "arm64",
+  "sandbox": "/private/tmp/algo_v12_sandbox",
+  "dependency_versions": {
+    "numpy": "2.4.6",
+    "pandas": "3.0.3",
+    "scikit-learn": "1.9.0",
+    "scipy": "1.18.1",
+    "lightgbm": "4.7.0",
+    "joblib": "1.5.3"
+  },
+  "note": "验证在 .venv-algo(Python 3.12.15) 独立进程中执行；主 .venv 未改动"
+}
