@@ -152,7 +152,7 @@
 - `GET /queue/my_ticket` : 查询我的票号状态（含排队位次、分配隔间、超时提示）。
 - `POST /queue/cancel` : 取消排队或取消已分配隔间。
 - **`POST /queue/scan_checkin`** : **扫码核销核心接口**。前端传入扫到的 `stall_id`，后端执行：线下现场取号、进错门拦截、核销变 `occupied`，并**消费票号**（清队列占位/分配映射/个人票锁）、记录当前使用者。
-- `POST /queue/scan_checkout` : 扫码离场。校验使用者后把隔间恢复 `idle`，并清理票号与使用绑定；重复调用保持幂等。
+- `POST /queue/scan_checkout` : 扫码离场。**不限制最短时长**，随时可离场；后端按入场时间计算 `duration_seconds`，不足 2 分钟返回 `is_valid=false`，并写入 `usage:records` 使用记录（含 `is_simulated`）供算法端过滤。重复调用保持幂等。
 
 ### 3. 管理员模块 (需 Admin Token)
 - `GET /admin/feedback` / `GET /admin/pending` : 查工单与待处理（均已校验管理员身份）。
@@ -161,7 +161,7 @@
 
 ### 4. 演示与仿真控制 (需 Admin Token)
 - `POST /sim/start` / `POST /sim/stop` : 启停后台自动仿真器。
-- `POST /sim/trigger-peak` : 一键触发晚高峰。
+- `POST /sim/trigger-peak` : 一键极端高峰：强制 15 个隔间全部 `occupied`，并注入 6 个 `SIMQ` 演示排队号（不再概率随机）。
 - `POST /sim/reset` : 清空所有状态，重置系统。
 
 ---
@@ -180,3 +180,38 @@
 4. `POST /queue/scan_checkin` 传入 F01，模拟线下扫码（票号随即被消费，可再次取号需先离场）。
 5. 观察 `GET /stalls` 中 F01 变成红色的 `occupied`。
 6. `POST /queue/scan_checkout` 传入 F01 模拟离场，观察 F01 恢复 `idle`；也可启动仿真器观察自动流转。
+
+---
+
+## 🆕 五、v1.5.0 增量（水温 / 有效样本 / 实时叫号）
+
+本轮为最终交付前的前后端联调增量，重点解决「水温数据源、离场限制、仿真隔离、极端高峰演示」四件事。
+
+### 1. 接口与字段变更
+
+| 接口 / 字段 | 变更 |
+| --- | --- |
+| `GET /stalls` | 每个隔间新增 `water_temp`（水温仿真值，℃）与 `is_simulated`（是否仿真器产生） |
+| `GET /stats` | 新增 `avg_water_temp`（全楼平均水温） |
+| `POST /queue/scan_checkout` | 返回 `duration_seconds`、`is_valid`、`is_simulated`、`avg_water_temp`；不足 2 分钟 `is_valid=false` |
+| `GET /admin/pending` | 新增 `queue_length`、`avg_water_temp` |
+| Redis `usage:records` | 使用记录（最多 1000 条），字段含 `is_valid` / `is_simulated` / `water_temp`，供算法端消费 |
+| `POST /sim/trigger-peak` | 强制 15 满员 + 6 个 `SIMQ` 排队号 |
+
+### 2. 仿真隔离
+
+- 仿真器只自动释放 `is_simulated=true` 的占用，真实扫码用户由 `/queue/scan_checkout` 结束，避免仿真器误释放真实会话。
+- 真实用户异常离场兜底：超过 2 小时仍未离场时，仿真器自动释放并写入一条 `is_simulated=false` 的记录。
+- `/sim/reset` 与 `/sim/trigger-peak` 会清理入场计时键，避免旧数据污染下一次统计。
+
+### 3. 前端功能
+
+- 扫码页取消「满 2 分钟才允许离场」的硬编码，随时可离场；报告保留 `valid` 与 `durationSeconds`，无效样本在「我的洗澡报告」中打标且不计入统计。
+- 首页、数据大盘展示后端下发的水温与 `/stats` 真实排队人数；翻台率仍为估算值（已标注）。
+- 排队页移除「模拟叫号推送」按钮，改为每 5 秒轮询 `/queue/my_ticket`，到号自动震动提醒。
+- 管理端接入 `/admin/pending`，展示当前排队、待处理工单与平均水温。
+- WebSocket 快照同步 `used_seconds` / `water_temp` / `is_simulated`，水温与计时可实时刷新。
+
+### 4. 仍留后续迭代
+
+用水高峰曲线仍为前端 mock（团队决定暂缓替换）；洗澡报告与个人中心历史仍使用 localStorage（后端暂无历史查询接口）；多楼栋与数据库持久化未纳入本轮。

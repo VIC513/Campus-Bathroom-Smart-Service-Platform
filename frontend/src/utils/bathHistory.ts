@@ -15,8 +15,16 @@ export interface BathReportRecord {
   stallId: string
   /** 洗澡时长（分钟） */
   minutes: number
-  /** 平均水温 ℃ */
+  /** 平均水温 ℃（后端仿真值） */
   water: number
+  /** 实际使用时长（秒），由后端离场接口返回 */
+  durationSeconds?: number
+  /**
+   * 是否为有效样本：不足 2 分钟为 false。
+   * 后端会打 is_valid 标签给算法端过滤；前端统计同样排除无效样本。
+   * 兼容旧记录：undefined 视为有效。
+   */
+  valid?: boolean
   /** 习惯分析文案 */
   tip: string
   /** 结束时间戳 */

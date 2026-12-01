@@ -1,8 +1,10 @@
 import axios from 'axios'
 import http from './http'
 import type {
+  AdminPendingDto,
   Bathhouse,
   Bathzone,
+  CheckoutResultDto,
   FaultType,
   PredictDto,
   QueueResultDto,
@@ -12,6 +14,7 @@ import type {
   Stall,
   StallDto,
   StallStatus,
+  StatsDto,
   WaitForecast,
   WaterPoint,
 } from '@/types'
@@ -95,7 +98,7 @@ function groupZones(stalls: Stall[]): Bathzone[] {
  * - 分区按 stall_id 首字母聚类（'F01' → F区），无字母前缀则按索引均分到 A/B/C/D 区。
  * - totalCount、usageRate、queueCount 等由隔间状态推导，数据自洽。
  */
-function buildBathhouseFromStalls(dtos: StallDto[]): Bathhouse {
+function buildBathhouseFromStalls(dtos: StallDto[], stats?: StatsDto | null): Bathhouse {
   const zones: Record<string, Stall[]> = {}
   const stalls = dtos.map((dto, i) => {
     const prefix = (dto.stall_id || '').charAt(0).toUpperCase()
@@ -110,6 +113,9 @@ function buildBathhouseFromStalls(dtos: StallDto[]): Bathhouse {
       y: Math.floor(i / 4),
       usedSeconds: dto.used_seconds,
       gender: dto.gender,
+      // 后端水温仿真值，缺失时由 Bathhouse.waterTemp 兜底
+      waterTemp: dto.water_temp,
+      isSimulated: dto.is_simulated,
     }
     ;(zones[zoneName] ??= []).push(stall)
     return stall
@@ -118,10 +124,22 @@ function buildBathhouseFromStalls(dtos: StallDto[]): Bathhouse {
   const idle = stalls.filter((s) => s.status === 'idle').length
   const total = stalls.length
   const hasQueue = idle === 0
-  const queueCount = hasQueue ? rand(1, Math.min(18, Math.max(2, total))) : 0
-  const waitMinutes = hasQueue ? Math.max(1, Math.round((queueCount / total) * 15)) : 0
+  // 排队人数以后端 /stats 为准；仅在后端未提供时，才按“满员”状态做兼容估算
+  const queueCount =
+    typeof stats?.queue_length === 'number'
+      ? stats.queue_length
+      : hasQueue
+        ? rand(1, Math.min(18, Math.max(2, total)))
+        : 0
+  const waitMinutes = queueCount > 0 ? Math.max(1, Math.round((queueCount / total) * 15)) : 0
   const occupancy = total ? (total - idle) / total : 0
-  const crowd = hasQueue ? Math.min(100, 70 + queueCount) : Math.round(occupancy * 100)
+  const crowd = queueCount > 0 ? Math.min(100, 70 + queueCount) : Math.round(occupancy * 100)
+
+  // 水温：优先使用 /stats 的全楼均值，其次用隔间水温平均，最后回退 41℃
+  const temps = dtos
+    .map((d) => d.water_temp)
+    .filter((t): t is number => typeof t === 'number' && Number.isFinite(t))
+  const avgTemp = temps.length ? temps.reduce((sum, t) => sum + t, 0) / temps.length : 41
 
   return {
     id: BATHHOUSE_ID,
@@ -132,13 +150,22 @@ function buildBathhouseFromStalls(dtos: StallDto[]): Bathhouse {
     waitMinutes,
     freeCount: idle,
     totalCount: total,
-    waterTemp: 41,
+    waterTemp: +(stats?.avg_water_temp ?? avgTemp).toFixed(1),
     open: true,
     usageRate: Math.round(occupancy * 100),
     turnover: +(rand(3, 9) + Math.random() * 0.6).toFixed(1),
     stalls,
     zones: groupZones(stalls),
   }
+}
+
+/** 并行拉取隔间快照与统计信息；/stats 失败时不影响看板渲染 */
+async function fetchBuildingSnapshot(): Promise<{ dtos: StallDto[]; stats: StatsDto | null }> {
+  const [dtos, stats] = await Promise.all([
+    http.get('/stalls') as Promise<StallDto[]>,
+    (http.get('/stats') as Promise<StatsDto>).catch(() => null),
+  ])
+  return { dtos, stats }
 }
 
 /** 由 /api/predict 生成未来 1 小时（每 5 分钟一点，共 13 点）等待曲线 */
@@ -172,8 +199,8 @@ function buildForecast(dto: PredictDto): WaitForecast {
 export async function getBathhouses(): Promise<Bathhouse[]> {
   return safeFetch(
     async () => {
-      const data = await (http.get('/stalls') as Promise<StallDto[]>)
-      return [buildBathhouseFromStalls(data)]
+      const { dtos, stats } = await fetchBuildingSnapshot()
+      return [buildBathhouseFromStalls(dtos, stats)]
     },
     async () => [await mockGetBathhouse(BATHHOUSE_ID)]
   )
@@ -183,8 +210,8 @@ export async function getBathhouses(): Promise<Bathhouse[]> {
 export async function getBathhouse(id: number): Promise<Bathhouse> {
   return safeFetch(
     async () => {
-      const data = await (http.get('/stalls') as Promise<StallDto[]>)
-      return buildBathhouseFromStalls(data)
+      const { dtos, stats } = await fetchBuildingSnapshot()
+      return buildBathhouseFromStalls(dtos, stats)
     },
     () => mockGetBathhouse(id)
   )
@@ -288,15 +315,30 @@ export async function scanCheckin(stallId: number | string): Promise<boolean> {
   )
 }
 
-/** 扫码离场：后端释放隔间与使用者绑定（重复调用保持幂等） */
-export async function scanCheckout(stallId: number | string): Promise<boolean> {
-  return safeFetch(
-    async () => {
-      await http.post('/queue/scan_checkout', { stall_id: String(stallId) })
-      return true
-    },
-    () => Promise.resolve(true)
-  )
+/**
+ * 扫码离场：后端释放隔间与使用者绑定（重复调用保持幂等）。
+ * 不做最短时长拦截；后端返回 duration_seconds / is_valid，
+ * 前端据此把不足 2 分钟的记录标记为无效样本。
+ */
+export async function scanCheckout(stallId: number | string): Promise<CheckoutResultDto> {
+  try {
+    return (await http.post('/queue/scan_checkout', {
+      stall_id: String(stallId),
+    })) as CheckoutResultDto
+  } catch (e) {
+    // 4xx 是后端明确的业务拒绝，必须抛给页面提示
+    if (axios.isAxiosError(e) && e.response && e.response.status >= 400 && e.response.status < 500) {
+      const detail = (e.response.data as { detail?: unknown } | undefined)?.detail
+      throw new Error(typeof detail === 'string' ? detail : '离场失败，请稍后重试')
+    }
+    // 网络失败：返回离线结果，页面仍可结束本地计时（无法获得后端 is_valid）
+    console.warn('[api] 离场请求未送达，按本地记录结束：', e)
+    return {
+      message: '离场请求未送达，已按本地记录结束',
+      stall_id: String(stallId),
+      status: 'offline',
+    }
+  }
 }
 
 /**
@@ -359,8 +401,8 @@ export async function getRecommend(fromId: number): Promise<Recommend> {
   return safeFetch(
     async () => {
       const dto = (await http.get('/recommend')) as RecommendDto
-      const stallsDtos = (await http.get('/stalls')) as StallDto[]
-      const target = buildBathhouseFromStalls(stallsDtos)
+      const { dtos, stats } = await fetchBuildingSnapshot()
+      const target = buildBathhouseFromStalls(dtos, stats)
       target.queueCount = dto.queue_length ?? target.queueCount
       target.freeCount = dto.idle_stalls ?? target.freeCount
       if (dto.queue_length === 0) target.waitMinutes = 0
@@ -438,6 +480,18 @@ export async function getAdminOverview(): Promise<AdminOverview> {
     },
     async () => mockGetAdminOverview()
   )
+}
+
+/**
+ * 管理端待办汇总：GET /admin/pending。
+ * 后端未启动时返回 null，由页面使用自身快照兜底，不伪造工单。
+ */
+export async function getAdminPending(): Promise<AdminPendingDto | null> {
+  try {
+    return (await http.get('/admin/pending')) as AdminPendingDto
+  } catch {
+    return null
+  }
 }
 
 /** 完成某隔间维修：真实 POST /admin/fault-done?stall_id=；失败回退本地 mock */

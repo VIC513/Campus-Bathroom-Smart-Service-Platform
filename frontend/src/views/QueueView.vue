@@ -1,23 +1,68 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
-import { showConfirmDialog, showNotify, showFailToast } from 'vant'
+import { computed, onMounted, onBeforeUnmount } from 'vue'
+import { showConfirmDialog, showNotify, showFailToast, showToast } from 'vant'
 import { useBathhouseStore } from '@/stores/bathhouse'
+import type { QueueTicket } from '@/types'
 
 const store = useBathhouseStore()
 // Pinia setup store 解构时 computed 会被自动解包，这里用 computed 包回 ref 以在脚本中访问 .value
 const active = computed(() => store.activeTicket)
 
-// 刷新 / 直接进入本页时，从后端恢复自己的票号
-onMounted(() => store.restoreTicket())
-
-/** 模拟“叫号推送”演示：更新状态 + 震动提醒 */
-function onSimCall() {
-  const t = active.value
-  if (!t) return
-  t.status = 'calling'
-  navigator.vibrate?.([200, 100, 200])
-  showNotify({ type: 'success', message: `📢 ${t.bathhouseName} 叫到 ${t.code} 号了！` })
+/** 票号状态文案 */
+const STATUS_TEXT: Record<QueueTicket['status'], string> = {
+  waiting: '等待中',
+  calling: '已叫号',
+  done: '已完成',
+  canceled: '已取消',
+  expired: '已过号',
 }
+
+let pollTimer: ReturnType<typeof setInterval> | null = null
+
+/**
+ * 轮询后端票号状态（替代原来的「模拟叫号推送」按钮）：
+ * - 每 5 秒拉一次 /queue/my_ticket，实时刷新前方人数与叫号状态；
+ * - 首次进入或从 waiting → calling 时震动 + 通知，避免漏叫；
+ * - 后端提示 expired / no_ticket 时，本地票同步标记为已过号。
+ */
+async function pollTicket(notify = true) {
+  const before = active.value
+  const beforeId = before?.id
+  const beforeStatus = before?.status
+  const dto = await store.syncMyTicket()
+  if (!dto) return
+  const after = active.value
+  if (
+    notify &&
+    dto.status === 'calling' &&
+    after &&
+    (beforeId !== after.id || beforeStatus !== 'calling')
+  ) {
+    navigator.vibrate?.([200, 100, 200])
+    const stall = dto.stall_id ? `，请前往 ${dto.stall_id} 号隔间` : ''
+    showNotify({ type: 'success', message: `📢 ${after.bathhouseName} 叫到 ${after.code} 号了${stall}` })
+  }
+}
+
+/** 手动刷新 */
+async function onRefresh() {
+  await pollTicket(false)
+  showToast('已刷新叫号状态')
+}
+
+// 刷新 / 直接进入本页时，从后端恢复票号，并开启 5 秒轮询
+onMounted(async () => {
+  await store.restoreTicket()
+  await pollTicket(false)
+  pollTimer = setInterval(() => pollTicket(), 5000)
+})
+
+onBeforeUnmount(() => {
+  if (pollTimer) {
+    clearInterval(pollTimer)
+    pollTimer = null
+  }
+})
 
 /** 取消排队 */
 async function onCancel(ticketId: string) {
@@ -57,15 +102,15 @@ async function onCancel(ticketId: string) {
           <span>预计等待(分)</span>
         </div>
         <div class="t-m">
-          <b>实时</b>
-          <span>叫号推送</span>
+          <b>5s</b>
+          <span>自动刷新</span>
         </div>
       </div>
       <div class="t-actions">
         <button class="btn-ghost" @click="onCancel(active.id)">取消排队</button>
-        <button class="btn-primary" @click="onSimCall">模拟叫号推送</button>
+        <button class="btn-primary" @click="onRefresh">刷新叫号状态</button>
       </div>
-      <div class="t-note">到号将通过 WebSocket 实时提醒，无需守在浴室门口</div>
+      <div class="t-note">页面每 5 秒从后端刷新一次票号，到号自动震动提醒</div>
     </div>
 
     <!-- 空态 -->
@@ -84,7 +129,7 @@ async function onCancel(ticketId: string) {
             <div class="h-name">{{ t.bathhouseName }}</div>
             <div class="h-sub">{{ t.code }} · {{ new Date(t.createdAt).toLocaleTimeString('zh-CN') }}</div>
           </div>
-          <span class="h-status" :class="t.status">{{ t.status }}</span>
+          <span class="h-status" :class="t.status">{{ STATUS_TEXT[t.status] }}</span>
         </div>
       </div>
     </template>
@@ -231,5 +276,6 @@ async function onCancel(ticketId: string) {
   color: var(--text-sub);
 }
 .h-status.done { color: var(--free); }
-.h-status.canceled { color: var(--full); }
+.h-status.canceled,
+.h-status.expired { color: var(--full); }
 </style>

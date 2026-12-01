@@ -1,9 +1,16 @@
-﻿﻿﻿﻿<script setup lang="ts">
+<script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { showConfirmDialog, showSuccessToast, showToast, showFailToast } from 'vant'
-import { getAdminOverview, adminFaultDone, adminToggleMaintenanceAll, BATHHOUSE_NAME } from '@/api'
+import {
+  getAdminOverview,
+  getAdminPending,
+  adminFaultDone,
+  adminToggleMaintenanceAll,
+  BATHHOUSE_NAME,
+} from '@/api'
 import type { AdminOverview } from '@/api'
+import type { AdminPendingDto } from '@/types'
 import { useBathhouseStore } from '@/stores/bathhouse'
 import { useUserStore } from '@/stores/user'
 
@@ -23,6 +30,8 @@ const adminLabel = computed(() => {
 })
 
 const overview = ref<AdminOverview | null>(null)
+/** /admin/pending 汇总（排队人数、待处理工单、平均水温） */
+const pendingSummary = ref<AdminPendingDto | null>(null)
 const loading = ref(true)
 /** 操作锁：防止连点导致重复请求 */
 const busy = ref(false)
@@ -55,7 +64,10 @@ function fmtTime(t: number): string {
 /** 拉取后台数据 */
 async function reload() {
   try {
-    overview.value = await getAdminOverview()
+    // 并行拉取工单总览与待办汇总；/admin/pending 失败时返回 null，不影响主流程
+    const [ov, pending] = await Promise.all([getAdminOverview(), getAdminPending()])
+    overview.value = ov
+    pendingSummary.value = pending
   } catch (e) {
     // 4xx（如管理员 token 过期）不再静默回退 mock，明确提示
     showFailToast((e as Error).message || '后台数据加载失败')
@@ -181,6 +193,22 @@ onMounted(reload)
       <div class="st">
         <b class="fault">{{ faultStalls.length }}</b>
         <span>维修中</span>
+      </div>
+    </div>
+
+    <!-- 实时运营汇总（/admin/pending） -->
+    <div class="ops">
+      <div class="ops-item">
+        <b>{{ pendingSummary?.queue_length ?? 0 }}</b>
+        <span>当前排队</span>
+      </div>
+      <div class="ops-item">
+        <b>{{ pendingSummary?.pending_feedbacks ?? pendingList.length }}</b>
+        <span>待处理工单</span>
+      </div>
+      <div class="ops-item">
+        <b>{{ (pendingSummary?.avg_water_temp ?? store.bathhouses[0]?.waterTemp ?? 41).toFixed(1) }}℃</b>
+        <span>平均水温</span>
       </div>
     </div>
 
@@ -345,6 +373,30 @@ onMounted(reload)
   color: var(--full);
 }
 .st span {
+  font-size: 11px;
+  color: var(--text-sub);
+}
+/* 实时运营汇总 */
+.ops {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.ops-item {
+  background: var(--bg-card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  text-align: center;
+  padding: 10px 4px;
+}
+.ops-item b {
+  display: block;
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--free);
+}
+.ops-item span {
   font-size: 11px;
   color: var(--text-sub);
 }

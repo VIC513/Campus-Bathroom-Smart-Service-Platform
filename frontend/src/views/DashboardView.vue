@@ -86,6 +86,22 @@ function rateColor(v: number): string {
     <div v-if="loading" class="loading">加载中…</div>
 
     <template v-else>
+      <!-- 实时概览：水温来自后端仿真值，排队人数来自 /stats -->
+      <div v-if="current" class="live-strip">
+        <div class="live-item">
+          <b>{{ current.waterTemp.toFixed(1) }}℃</b>
+          <span>实时水温</span>
+        </div>
+        <div class="live-item">
+          <b>{{ current.queueCount }}</b>
+          <span>当前排队</span>
+        </div>
+        <div class="live-item">
+          <b>{{ current.freeCount }}</b>
+          <span>空闲隔间</span>
+        </div>
+      </div>
+
       <!-- 一、每日用水高峰曲线 -->
       <div class="card">
         <div class="card-title">
@@ -99,7 +115,7 @@ function rateColor(v: number): string {
       <!-- 二、本浴室各分区使用率及翻台率 -->
       <div class="card">
         <div class="card-title">
-          <span>各分区使用率及翻台率</span>
+          <span>各分区使用率及翻台率（估算）</span>
           <span class="badge">共 {{ zoneRows.length }} 个分区</span>
         </div>
         <div class="rows">
@@ -142,6 +158,30 @@ function rateColor(v: number): string {
 .title {
   font-size: 18px;
   font-weight: 800;
+}
+/* 实时概览：水温 / 排队 / 空闲 */
+.live-strip {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.live-item {
+  background: var(--bg-card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 6px;
+  text-align: center;
+}
+.live-item b {
+  display: block;
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--free);
+}
+.live-item span {
+  font-size: 11px;
+  color: var(--text-sub);
 }
 .card {
   background: var(--bg-card);

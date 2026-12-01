@@ -8,6 +8,7 @@
 import random
 import asyncio
 import json
+import time
 from datetime import datetime
 
 
@@ -40,6 +41,62 @@ SIM_CONFIG = {
     "tick_seconds": 5,
     "idle_to_occupied_prob": 0.1,
 }
+
+
+# ============================================================
+# 1.1 水温仿真与使用记录
+# ============================================================
+
+# 水温基准：只模拟「水温」这一项，不再引入环境温度
+WATER_TEMP_BASE = 41.0
+# 有效使用时长门槛：不足 2 分钟的记录由后端标记 is_valid=False，交给算法端过滤
+MIN_VALID_USAGE_SECONDS = 120
+# Redis List：算法端可直接消费的使用记录（最多保留 1000 条）
+USAGE_RECORDS_KEY = "usage:records"
+
+
+def next_water_temp(prev=None) -> float:
+    """模拟水温传感器：围绕基准值小幅波动，并向基准回归，限制在 37~45℃。"""
+    base = prev if isinstance(prev, (int, float)) else WATER_TEMP_BASE
+    value = base * 0.7 + WATER_TEMP_BASE * 0.3 + random.uniform(-0.25, 0.25)
+    return round(max(37.0, min(45.0, value)), 1)
+
+
+def record_usage(
+    redis_client,
+    *,
+    stall_id: str,
+    user_id: str,
+    start_at: float,
+    end_at: float,
+    is_simulated: bool,
+    water_temp: float,
+) -> dict:
+    """
+    写入一条使用记录：
+    - duration_seconds：实际使用时长；
+    - is_valid：不足 MIN_VALID_USAGE_SECONDS 的记录标记为 False；
+    - is_simulated：区分仿真器生成的数据与用户真实扫码产生的数据。
+    """
+    duration = max(0, int(end_at - start_at))
+    record = {
+        "stall_id": stall_id,
+        "user_id": user_id,
+        "start_at": round(start_at, 3),
+        "end_at": round(end_at, 3),
+        "duration_seconds": duration,
+        "is_valid": duration >= MIN_VALID_USAGE_SECONDS,
+        "is_simulated": is_simulated,
+        "water_temp": round(water_temp, 1),
+        "recorded_at": datetime.now().isoformat(),
+    }
+    try:
+        redis_client.rpush(USAGE_RECORDS_KEY, json.dumps(record))
+        redis_client.ltrim(USAGE_RECORDS_KEY, -1000, -1)
+    except Exception:
+        # 记录写入失败不能影响主流程
+        pass
+    return record
 
 
 # ============================================================
@@ -93,16 +150,33 @@ class Simulator:
                 stalls = json.loads(raw)
                 prob = self.get_hourly_prob()
 
+                now_ts = time.time()
+
                 # 1. 随机产生洗澡的人 / 已有的人洗完
                 for s in stalls:
+                    # 水温持续小幅波动（模拟供水温度传感器读数）
+                    s["water_temp"] = next_water_temp(s.get("water_temp"))
+
                     if s["status"] == "idle":
                         if random.random() < prob:
                             s["status"] = "occupied"
                             s["used_seconds"] = 0
+                            s["is_simulated"] = True
                             self.total_arrivals += 1
                     elif s["status"] == "occupied":
                         s["used_seconds"] += SIM_CONFIG["tick_seconds"]
-                        if s["used_seconds"] >= self.generate_duration():
+                        is_simulated = s.get("is_simulated", True)
+                        if is_simulated and s["used_seconds"] >= self.generate_duration():
+                            # 先落一条仿真使用记录（is_valid 供算法端过滤）
+                            record_usage(
+                                self.r,
+                                stall_id=s["stall_id"],
+                                user_id="simulator",
+                                start_at=now_ts - s["used_seconds"],
+                                end_at=now_ts,
+                                is_simulated=True,
+                                water_temp=s.get("water_temp", WATER_TEMP_BASE),
+                            )
                             s["status"] = "idle"
                             s["used_seconds"] = 0
                             self.total_completed += 1
@@ -113,16 +187,34 @@ class Simulator:
                             if username:
                                 self.r.delete(f"user:{username}:using_stall")
                                 self.r.delete(user_key)
+                        elif not is_simulated and s["used_seconds"] >= 7200:
+                            # 仿真隔离：真实用户占用不按仿真时长释放，仅在超过 2 小时时兜底
+                            record_usage(
+                                self.r,
+                                stall_id=s["stall_id"],
+                                user_id="unknown",
+                                start_at=now_ts - s["used_seconds"],
+                                end_at=now_ts,
+                                is_simulated=False,
+                                water_temp=s.get("water_temp", WATER_TEMP_BASE),
+                            )
+                            s["status"] = "idle"
+                            s["used_seconds"] = 0
+                            user_key = f"stall:{s['stall_id']}:user"
+                            username = self.r.get(user_key)
+                            if username:
+                                self.r.delete(f"user:{username}:using_stall")
+                                self.r.delete(user_key)
 
                # ========================================================
                 # 2. 【超时释放】检查有没有人预约了(reserved)但3分钟没来扫码
                 # ========================================================
-                import time
                 for s in stalls:
                     if s["status"] == "reserved" and "assign_time" in s:
                         if time.time() - s["assign_time"] > 180: # 180秒 = 3分钟
                             print(f"[超时释放] 隔间 {s['stall_id']} 预约超时，已回收！")
                             s["status"] = "idle"
+                            s["is_simulated"] = True
                             del s["assign_time"]
                             
                             # 清理映射表，并给超时用户留案底
@@ -153,7 +245,9 @@ class Simulator:
                     # 这里补位也是分配给用户，状态变成 reserved（等待他来扫码）
                     stall["status"] = "reserved"
                     stall["used_seconds"] = 0
-                    stall["assign_time"] = time.time()
+                    stall["assign_time"] = now_ts
+                    # SIMQ 开头的是 /sim/trigger-peak 注入的演示排队号，其余视为真实用户
+                    stall["is_simulated"] = str(ticket_id).startswith("SIMQ")
                     
                     ticket_map = json.loads(self.r.get("ticket_to_stall") or "{}")
                     ticket_map[ticket_id] = stall["stall_id"]

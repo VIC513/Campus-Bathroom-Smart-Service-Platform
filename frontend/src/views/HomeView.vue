@@ -187,6 +187,15 @@ onMounted(async () => {
         <div class="left">
           <div class="name">{{ current()!.name }}</div>
           <div class="loc">{{ current()!.area }} · 共 {{ current()!.stalls.length }} 个隔间</div>
+          <!-- 实时水温（后端仿真值）与真实排队人数（/stats） -->
+          <div class="live">
+            <span class="live-item">
+              <van-icon name="fire-o" /> 水温 {{ current()!.waterTemp.toFixed(1) }}℃
+            </span>
+            <span class="live-item">
+              <van-icon name="friends-o" /> 排队 {{ current()!.queueCount }} 人
+            </span>
+          </div>
         </div>
         <div class="mid">
           <div class="s s-free"><b>{{ countStalls(current()!.stalls).idle }}</b><span>空闲</span></div>
@@ -264,7 +273,7 @@ onMounted(async () => {
       <!-- 各分区使用率及翻台率 -->
       <div class="dash-card">
         <div class="dash-card-title">
-          <span>各分区使用率及翻台率</span>
+          <span>各分区使用率及翻台率（估算）</span>
           <span class="badge">共 {{ zoneRows.length }} 个分区</span>
         </div>
         <div class="rows">
@@ -376,6 +385,19 @@ onMounted(async () => {
   font-size: 12px;
   color: var(--text-sub);
   margin-top: 3px;
+}
+/* 实时水温 / 排队人数 */
+.live {
+  display: flex;
+  gap: 12px;
+  margin-top: 6px;
+}
+.live-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  color: var(--free);
 }
 .mid {
   display: flex;

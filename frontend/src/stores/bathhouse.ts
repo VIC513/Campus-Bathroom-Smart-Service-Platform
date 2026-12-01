@@ -1,6 +1,14 @@
 import { ref, computed } from 'vue'
 import { defineStore } from 'pinia'
-import type { Bathhouse, FaultType, QueueTicket, Recommend, WaitForecast, WaterPoint } from '@/types'
+import type {
+  Bathhouse,
+  CheckoutResultDto,
+  FaultType,
+  QueueTicket,
+  Recommend,
+  WaitForecast,
+  WaterPoint,
+} from '@/types'
 import {
   getBathhouses,
   getBathhouse,
@@ -17,6 +25,7 @@ import {
   BATHHOUSE_ID,
   BATHHOUSE_NAME,
 } from '@/api'
+import type { MyTicketDto } from '@/api'
 import { countStalls } from '@/mock/data'
 
 /** 全局状态：浴室列表 + 我的排队 */
@@ -70,15 +79,22 @@ export const useBathhouseStore = defineStore('bathhouse', () => {
     return ticket
   }
 
-  /** 刷新页面后从后端恢复自己的票号（排队中 / 已叫号） */
-  let restoringTicket = false
-  async function restoreTicket() {
-    if (restoringTicket || activeTicket.value) return
-    restoringTicket = true
-    try {
-      const dto = await fetchMyTicket()
-      if (!dto || !dto.ticket_id) return
-      if (dto.status === 'calling' && dto.stall_id) {
+  /**
+   * 把后端票号状态同步到本地票夹：
+   * - queuing → waiting，刷新前方人数；
+   * - calling → calling，记录分配的隔间；
+   * - expired / no_ticket → 将本地活动票标记为 expired。
+   * 返回原始 dto，供排队页判断是否刚被叫号。
+   */
+  function applyMyTicketDto(dto: MyTicketDto) {
+    const ticket = activeTicket.value
+    if (dto.status === 'calling' && dto.stall_id) {
+      if (ticket) {
+        ticket.status = 'calling'
+        ticket.ahead = 0
+        ticket.waitMinutes = 0
+        ticket.assignedStall = dto.stall_id
+      } else if (dto.ticket_id) {
         myTickets.value.unshift({
           id: dto.ticket_id,
           code: dto.ticket_id,
@@ -90,8 +106,14 @@ export const useBathhouseStore = defineStore('bathhouse', () => {
           createdAt: Date.now(),
           assignedStall: dto.stall_id,
         })
-      } else if (dto.status === 'queuing') {
-        const ahead = Math.max(0, (dto.position ?? 1) - 1)
+      }
+    } else if (dto.status === 'queuing') {
+      const ahead = Math.max(0, (dto.position ?? 1) - 1)
+      if (ticket) {
+        ticket.status = 'waiting'
+        ticket.ahead = ahead
+        ticket.waitMinutes = ahead * 3
+      } else if (dto.ticket_id) {
         myTickets.value.unshift({
           id: dto.ticket_id,
           code: dto.ticket_id,
@@ -103,6 +125,26 @@ export const useBathhouseStore = defineStore('bathhouse', () => {
           createdAt: Date.now(),
         })
       }
+    } else if (dto.status === 'expired' || dto.status === 'no_ticket') {
+      // 后端已无有效票：本地仍在等待/叫号的票视为过号
+      if (ticket) ticket.status = 'expired'
+    }
+  }
+
+  /** 主动拉取一次我的票号状态（排队页轮询使用） */
+  async function syncMyTicket(): Promise<MyTicketDto | null> {
+    const dto = await fetchMyTicket()
+    if (dto) applyMyTicketDto(dto)
+    return dto
+  }
+
+  /** 刷新页面后从后端恢复自己的票号（排队中 / 已叫号） */
+  let restoringTicket = false
+  async function restoreTicket() {
+    if (restoringTicket || activeTicket.value) return
+    restoringTicket = true
+    try {
+      await syncMyTicket()
     } finally {
       restoringTicket = false
     }
@@ -146,7 +188,10 @@ export const useBathhouseStore = defineStore('bathhouse', () => {
     const code = String(s?.stallId ?? stallId)
     await scanCheckin(code)
     // 后端核销后状态为 occupied；本地允许从 idle 或 reserved 进入占用
-    if (s && (s.status === 'idle' || s.status === 'reserved')) s.status = 'occupied'
+    if (s && (s.status === 'idle' || s.status === 'reserved')) {
+      s.status = 'occupied'
+      s.isSimulated = false
+    }
     // 核销时后端已消费票号：本地票根同步标记完成，
     // 避免「我的排队」仍显示叫号、也避免重复取消
     const ticket = myTickets.value.find(
@@ -159,16 +204,20 @@ export const useBathhouseStore = defineStore('bathhouse', () => {
    * 扫码离场：通知后端释放隔间与使用者绑定，再把本地隔间恢复为空闲。
    * 有故障的场景走 submitFault（提交报修 + 标记维修）。
    */
-  async function endUseAt(bathhouseId: number, stallId: number | string) {
+  async function endUseAt(
+    bathhouseId: number,
+    stallId: number | string
+  ): Promise<CheckoutResultDto | null> {
     const b = bathhouses.value.find((x) => x.id === bathhouseId)
     const s = b?.stalls.find((x) => x.id === stallId || x.stallId === stallId)
     const code = String(s?.stallId ?? stallId)
-    try {
-      await scanCheckout(code)
-    } finally {
-      // 后端已释放或网络回退时都要让界面回到空闲，避免停留在“使用中”
-      if (s) s.status = 'idle'
+    // 离场不再限制最短时长：随时可走，由后端返回 is_valid 标记样本是否有效
+    const result = await scanCheckout(code)
+    if (s) {
+      s.status = 'idle'
+      s.isSimulated = true
     }
+    return result
   }
 
   /** 每日用水高峰数据 */
@@ -189,6 +238,7 @@ export const useBathhouseStore = defineStore('bathhouse', () => {
     takeTicketAt,
     reserveStallAt,
     restoreTicket,
+    syncMyTicket,
     cancelMyTicket,
     fetchRecommend,
     fetchForecast,

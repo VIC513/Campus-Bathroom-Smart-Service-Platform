@@ -39,21 +39,31 @@ function resolveWsUrl(): string {
 
 const WS_URL = resolveWsUrl()
 
+/** 后端推送的单条隔间快照 */
+interface StallUpdate {
+  stall_id: string
+  status: StallStatus
+  gender?: string
+  used_seconds?: number
+  water_temp?: number
+  is_simulated?: boolean
+}
+
 /** 解析后端推送：优先整包快照，兼容单条 / 纯数组两种旧格式 */
-function parseUpdates(raw: unknown): Array<{ stall_id: string; status: StallStatus }> {
+function parseUpdates(raw: unknown): StallUpdate[] {
   // 整包快照：{"type":"stalls_update","data":[...stalls...]}
   if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
     const o = raw as { type?: string; data?: unknown }
     if (o.type === 'stalls_update' && Array.isArray(o.data)) {
-      return o.data as Array<{ stall_id: string; status: StallStatus }>
+      return o.data as StallUpdate[]
     }
     // 旧格式：单条 {"stall_id":"F01","status":"occupied"}
-    const single = raw as { stall_id?: string; status?: StallStatus }
-    if (single.stall_id && single.status) return [{ stall_id: single.stall_id, status: single.status }]
+    const single = raw as StallUpdate
+    if (single.stall_id && single.status) return [single]
     return []
   }
   // 旧格式：纯数组
-  if (Array.isArray(raw)) return raw as Array<{ stall_id: string; status: StallStatus }>
+  if (Array.isArray(raw)) return raw as StallUpdate[]
   return []
 }
 
@@ -102,7 +112,13 @@ export function useBathhouseChannel(source: StallSource) {
       const updates = parseUpdates(data)
       updates.forEach((u) => {
         const hit = getStalls().find((s) => s.stallId === u.stall_id || s.no === u.stall_id)
-        if (hit) hit.status = u.status
+        if (!hit) return
+        hit.status = u.status
+        // 同步后端实时字段：计时、水温仿真值、仿真隔离标记
+        if (typeof u.used_seconds === 'number') hit.usedSeconds = u.used_seconds
+        if (typeof u.water_temp === 'number') hit.waterTemp = u.water_temp
+        if (typeof u.is_simulated === 'boolean') hit.isSimulated = u.is_simulated
+        if (u.gender) hit.gender = u.gender
       })
     }
 

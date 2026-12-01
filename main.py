@@ -20,7 +20,13 @@ import hashlib
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from fastapi import Depends   # 如果你原来没导 Depends，记得加上
 
-from simulator import simulator
+from simulator import (
+    simulator,
+    record_usage,
+    next_water_temp,
+    WATER_TEMP_BASE,
+    MIN_VALID_USAGE_SECONDS,
+)
 
 # ============================================================
 # 1. FastAPI 应用
@@ -123,6 +129,10 @@ class Stall(BaseModel):
     status: str
     gender: str = "female"
     used_seconds: int = 0
+    # 水温仿真值（℃），供前端个性化统计使用
+    water_temp: float = WATER_TEMP_BASE
+    # 该隔间当前状态是否由仿真器产生（False 表示用户真实操作）
+    is_simulated: bool = True
 
 class QueueRequest(BaseModel):
     user_id: str
@@ -146,7 +156,15 @@ class FeedbackRequest(BaseModel):
 # ============================================================
 def init_stalls() -> List[dict]:
     return [
-        {"stall_id": f"F{i:02d}", "status": "idle", "gender": "female", "used_seconds": 0}
+        {
+            "stall_id": f"F{i:02d}",
+            "status": "idle",
+            "gender": "female",
+            "used_seconds": 0,
+            # 水温仿真值：只模拟水温，不再引入环境温度
+            "water_temp": round(WATER_TEMP_BASE + (i % 3 - 1) * 0.1, 1),
+            "is_simulated": True,
+        }
         for i in range(1, 16)
     ]
 
@@ -173,7 +191,12 @@ def ensure_admin():
     print(f"[Redis] 已预置管理员账号 {ADMIN_USERNAME}（可通过 ADMIN_PASSWORD 覆盖）")
 
 def get_stalls() -> List[dict]:
-    return json.loads(r.get("stalls"))
+    """读取隔间状态，并兼容旧 Redis 数据补齐水温 / 仿真标记字段。"""
+    stalls = json.loads(r.get("stalls"))
+    for s in stalls:
+        s.setdefault("water_temp", WATER_TEMP_BASE)
+        s.setdefault("is_simulated", True)
+    return stalls
 
 def save_stalls(stalls: List[dict]):
     r.set("stalls", json.dumps(stalls))
@@ -225,11 +248,20 @@ def release_stall_user(stall_id: str):
     username = r.get(f"stall:{stall_id}:user")
     if username:
         r.delete(f"user:{username}:using_stall")
-    r.delete(f"stall:{stall_id}:user")
+    r.delete(
+        f"stall:{stall_id}:user",
+        # 同步清理本次使用的入场时间与水温快照，避免下次离场误用旧数据
+        f"stall:{stall_id}:checkin_at",
+        f"stall:{stall_id}:checkin_water_temp",
+    )
 
 def clear_all_using():
-    """清空所有「使用中」绑定（仿真重置/高峰重排时调用）"""
-    keys = r.keys("user:*:using_stall") + r.keys("stall:*:user")
+    """清空所有「使用中」绑定与入场计时（仿真重置/高峰重排时调用）"""
+    keys = (
+        r.keys("user:*:using_stall")
+        + r.keys("stall:*:user")
+        + r.keys("stall:*:checkin_*")
+    )
     if keys:
         r.delete(*keys)
 
@@ -340,7 +372,11 @@ def get_stats():
         "cleaning_stalls": cleaning,
         "fault_stalls": fault,
         "queue_length": get_queue_length(),
-        "usage_rate": round((occupied + reserved) / total, 2) if total > 0 else 0 # 使用率包含已经被占用的
+        "usage_rate": round((occupied + reserved) / total, 2) if total > 0 else 0, # 使用率包含已经被占用的
+        # 当前全楼平均水温（仿真值），供前端数据大盘与个人统计展示
+        "avg_water_temp": round(
+            sum(float(s.get("water_temp", WATER_TEMP_BASE)) for s in stalls) / total, 1
+        ) if total > 0 else WATER_TEMP_BASE,
     }
 
 @app.get("/stalls")
@@ -472,10 +508,16 @@ def admin_get_feedback(
 def admin_pending(_: dict = Depends(require_admin)):
     stalls = get_stalls()
     feedbacks = get_feedbacks()
+    total = len(stalls)
     return {
         "fault_stalls": [s["stall_id"] for s in stalls if s["status"] == "fault"],
         "cleaning_stalls": [s["stall_id"] for s in stalls if s["status"] == "cleaning"],
-        "pending_feedbacks": len([f for f in feedbacks if f["status"] == "pending"])
+        "pending_feedbacks": len([f for f in feedbacks if f["status"] == "pending"]),
+        # 管理端总览补充：真实排队人数与平均水温（仿真值）
+        "queue_length": get_queue_length(),
+        "avg_water_temp": round(
+            sum(float(s.get("water_temp", WATER_TEMP_BASE)) for s in stalls) / total, 1
+        ) if total > 0 else WATER_TEMP_BASE,
     }
 
 # ============================================================
@@ -515,6 +557,9 @@ def join_queue(req: QueueRequest, user: dict = Depends(require_user)):
         stall["status"] = "reserved"
         stall["used_seconds"] = 0
         stall["assign_time"] = time.time() # 记录当前时间戳
+        # 用户真实预约：标记为非仿真数据，并刷新水温读数
+        stall["is_simulated"] = False
+        stall["water_temp"] = next_water_temp(stall.get("water_temp"))
         save_stalls(stalls)
         
         ticket_map = get_ticket_map(); ticket_map[ticket_id] = stall["stall_id"]; save_ticket_map(ticket_map)
@@ -594,7 +639,18 @@ def scan_checkin(req: ScanRequest, user: dict = Depends(require_user)):
         if stall["status"] == "reserved" and assigned_stall != req.stall_id:
             raise HTTPException(400, f"警告：{req.stall_id} 已被其他同学预约，请勿强行进入！")
 
-    update_stall(req.stall_id, status="occupied", used_seconds=0)
+    # 用户真实扫码入场：记录入场时刻与当次水温，供离场时计算时长 / is_valid
+    checkin_at = time.time()
+    checkin_temp = next_water_temp(stall.get("water_temp"))
+    update_stall(
+        req.stall_id,
+        status="occupied",
+        used_seconds=0,
+        is_simulated=False,
+        water_temp=checkin_temp,
+    )
+    r.set(f"stall:{req.stall_id}:checkin_at", str(checkin_at), ex=7200)
+    r.set(f"stall:{req.stall_id}:checkin_water_temp", str(checkin_temp), ex=7200)
 
     # 核销即消费票号：清掉队列占位、分配映射和个人票锁，
     # 否则“我的排队”会一直显示叫号，且 24 小时内无法再次取号
@@ -628,6 +684,36 @@ def scan_checkout(req: ScanRequest, user: dict = Depends(require_user)):
     if not using and stall["status"] != "idle":
         raise HTTPException(400, "您当前没有在该隔间使用中")
 
+    # 离场不做最短时长限制：随时可离场，不足 2 分钟的数据由 is_valid=False 标记
+    now_ts = time.time()
+    checkin_raw = r.get(f"stall:{req.stall_id}:checkin_at")
+    try:
+        start_at = float(checkin_raw) if checkin_raw else now_ts - float(stall.get("used_seconds", 0))
+    except (TypeError, ValueError):
+        start_at = now_ts - float(stall.get("used_seconds", 0))
+    duration = max(0, int(now_ts - start_at))
+    is_valid = duration >= MIN_VALID_USAGE_SECONDS
+
+    # 本次使用的水温取「入场读数 + 当前读数」的均值，供前端报告与算法统计
+    current_temp = float(stall.get("water_temp", WATER_TEMP_BASE))
+    try:
+        start_temp = float(r.get(f"stall:{req.stall_id}:checkin_water_temp") or current_temp)
+    except (TypeError, ValueError):
+        start_temp = current_temp
+    avg_water_temp = round((start_temp + current_temp) / 2, 1)
+
+    # 只有真实入场记录才落使用记录，重复离场保持幂等且不重复计数
+    if checkin_raw:
+        record_usage(
+            r,
+            stall_id=req.stall_id,
+            user_id=username,
+            start_at=start_at,
+            end_at=now_ts,
+            is_simulated=False,
+            water_temp=avg_water_temp,
+        )
+
     # 幂等：隔间可能已被仿真器/管理员释放，此时只清理残留记录
     if stall["status"] == "occupied":
         update_stall(req.stall_id, status="idle", used_seconds=0)
@@ -644,7 +730,16 @@ def scan_checkout(req: ScanRequest, user: dict = Depends(require_user)):
         save_ticket_map(ticket_map)
 
     notify_stalls_update()
-    return {"message": f"已结束使用，{req.stall_id} 已释放", "stall_id": req.stall_id, "status": "success"}
+    return {
+        "message": f"已结束使用，{req.stall_id} 已释放",
+        "stall_id": req.stall_id,
+        "status": "success",
+        # 供前端生成洗澡报告 / 标记无效样本
+        "duration_seconds": duration,
+        "is_valid": is_valid,
+        "is_simulated": False,
+        "avg_water_temp": avg_water_temp,
+    }
 
 @app.post("/feedback/fault")
 def submit_fault(req: FeedbackRequest, user: dict = Depends(require_user)):
@@ -797,20 +892,32 @@ def sim_status( admin: dict = Depends(require_admin)):
 
 @app.post("/sim/trigger-peak")
 def trigger_peak( admin: dict = Depends(require_admin)):
+    """
+    一键极端高峰：强制 15 个隔间全部「使用中」，并注入 6 个排队号。
+    不再使用概率随机，保证前端稳定看到「全满 + 排队」的演示状态。
+    """
     stalls = get_stalls()
-    occupied = 0
     for s in stalls:
-        if random.random() < 0.8:
-            s["status"] = "occupied"
-            s["used_seconds"] = 0
-            occupied += 1
-        else:
-            s["status"] = "idle"
-            s["used_seconds"] = 0
+        s["status"] = "occupied"
+        # 给一个随机已用时长，避免所有隔间同一时刻释放
+        s["used_seconds"] = random.randint(60, 600)
+        s["is_simulated"] = True
+        s["water_temp"] = next_water_temp(s.get("water_temp"))
+        s.pop("assign_time", None)
     save_stalls(stalls)
     clear_all_using()
+
+    # 清空旧队列并注入 6 个仿真排队号（SIMQ 前缀用于仿真隔离识别）
+    r.delete(QUEUE_KEY)
+    for i in range(1, 7):
+        r.rpush(QUEUE_KEY, f"SIMQ{i:04d}")
+
     notify_stalls_update()
-    return {"message": "晚高峰已触发", "occupied": occupied}
+    return {
+        "message": "晚高峰已触发：15 个隔间全满 + 6 人排队",
+        "occupied": len(stalls),
+        "queued": 6,
+    }
 
 @app.post("/sim/reset")
 def sim_reset(admin: dict = Depends(require_admin)):
@@ -825,6 +932,11 @@ def sim_reset(admin: dict = Depends(require_admin)):
     if keys:
         r.delete(*keys)
     clear_all_using()
+    # 清理使用记录与入场计时键，避免演示数据污染下一次统计
+    r.delete("usage:records")
+    checkin_keys = r.keys("stall:*:checkin_*")
+    if checkin_keys:
+        r.delete(*checkin_keys)
     notify_stalls_update()
         
     return {"message": "系统已重置"}
