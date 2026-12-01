@@ -1,0 +1,394 @@
+{
+  "phase": "2A",
+  "generated_at": "2026-12-01T13:31:19.559139",
+  "adapter_version": "shadow-mode",
+  "total_checks": 61,
+  "passed": 61,
+  "failed": 0,
+  "result": "PASS",
+  "checks": [
+    {
+      "name": "off 模式服务启动成功",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "[off] /stats 返回隔间与队列统计",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "[off] /stalls 返回 15 个隔间",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "[off] /predict 返回字段完整",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "[off] /predict 用户可见值 == 原 MVP 口径",
+      "pass": true,
+      "detail": "got=0.0 exp=0.0"
+    },
+    {
+      "name": "[off] /queue 取号成功",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "[off] /queue/my_ticket 状态正常",
+      "pass": true,
+      "detail": "calling"
+    },
+    {
+      "name": "[off] 扫码核销成功",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "[off] 离场释放成功",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "[off] 高峰仿真触发成功",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "[off] WebSocket /ws/stalls 下发快照",
+      "pass": true,
+      "detail": "{'type': 'stalls_update', 'data': [{'stall_id': 'F01', 'status': 'idle', 'gender"
+    },
+    {
+      "name": "off 模式未启动任何推理进程",
+      "pass": true,
+      "detail": "workers=[]"
+    },
+    {
+      "name": "off 模式未产生影子日志文件",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "shadow 模式服务启动成功",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "shadow 模式已拉起独立推理进程（预热）",
+      "pass": true,
+      "detail": "workers=[10904]"
+    },
+    {
+      "name": "[shadow] /stats 返回隔间与队列统计",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "[shadow] /stalls 返回 15 个隔间",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "[shadow] /predict 返回字段完整",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "[shadow] /predict 用户可见值 == 原 MVP 口径",
+      "pass": true,
+      "detail": "got=0.0 exp=0.0"
+    },
+    {
+      "name": "[shadow] /queue 取号成功",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "[shadow] /queue/my_ticket 状态正常",
+      "pass": true,
+      "detail": "calling"
+    },
+    {
+      "name": "[shadow] 扫码核销成功",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "[shadow] 离场释放成功",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "[shadow] 高峰仿真触发成功",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "[shadow] 用户可见 /predict 与原 MVP 完全一致（S4）",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "影子预测记录已写入（同快照）",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "[S3] 影子记录快照与 /predict 响应同源",
+      "pass": true,
+      "detail": "rec=(0.0,15.0) resp=(0,15)"
+    },
+    {
+      "name": "[S3] 影子记录 mvp_wait_minutes == 用户可见值",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "[S2/S6] 预测日志字段完整",
+      "pass": true,
+      "detail": "missing=[]"
+    },
+    {
+      "name": "[S3] 特征映射符合契约（load_per_stall=(q)/(f+1)）",
+      "pass": true,
+      "detail": "{'hour': 13, 'is_weekend': 0, 'gender_F': 1.0, 'load_per_stall': 0.0}"
+    },
+    {
+      "name": "[S2] 影子选层为 ml（真实推理）",
+      "pass": true,
+      "detail": "ml"
+    },
+    {
+      "name": "[B] 预测记录与实际等待可追溯",
+      "pass": true,
+      "detail": "见下方 outcome 检查"
+    },
+    {
+      "name": "[S6] 取号->核销产生 served 结果记录",
+      "pass": true,
+      "detail": "{\"record_type\": \"outcome\", \"prediction_id\": \"ec0ee70145c440e9\", \"correlation_id\": \"F0001\", \"outcome\": \"served\", \"label_kind\": \"full_wait\", \"prediction_trigger\": \"queue_join\", \"mvp_wait_minutes\": 0.0, \"actual_wait_seconds\": 0.003, \"actual_wait_minutes\": 0.0, \"mode\": \"shadow\", \"data_source\": \"test\", \"ts\": \"2026-12-01T13:30:48.359\"}"
+    },
+    {
+      "name": "[S6] 结果记录可回溯到对应预测记录",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "[S6] 取消记录标注为 cancelled 且无等待标签",
+      "pass": true,
+      "detail": "{\"record_type\": \"outcome\", \"prediction_id\": \"f2ee74398c5c4e72\", \"correlation_id\": \"F0017\", \"outcome\": \"cancelled\", \"label_kind\": \"full_wait\", \"prediction_trigger\": \"queue_join\", \"mvp_wait_minutes\": 0.0, \"actual_wait_seconds\": null, \"actual_wait_minutes\": null, \"mode\": \"shadow\", \"data_source\": \"test\", \"ts\": \"2026-12-01T13:30:52.420\"}"
+    },
+    {
+      "name": "stale 窗口服务启动成功",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "[S6] 未完成记录标注为 incomplete（不作为 0 等待）",
+      "pass": true,
+      "detail": "{\"record_type\": \"outcome\", \"prediction_id\": \"6992fd4a87d84096\", \"correlation_id\": \"F0016\", \"outcome\": \"incomplete\", \"label_kind\": \"full_wait\", \"prediction_trigger\": \"queue_join\", \"mvp_wait_minutes\": 0.0, \"actual_wait_seconds\": null, \"actual_wait_minutes\": null, \"mode\": \"shadow\", \"data_source\": \"real\", \"ts\": \"2026-12-01T13:27:52.822\"}"
+    },
+    {
+      "name": "C1 服务（算法解释器缺失）启动成功",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "[C1] /stats 返回隔间与队列统计",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "[C1] /stalls 返回 15 个隔间",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "[C1] /predict 返回字段完整",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "[C1] /predict 用户可见值 == 原 MVP 口径",
+      "pass": true,
+      "detail": "got=18.8 exp=18.8"
+    },
+    {
+      "name": "[C1] /queue 取号成功",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "[C1] /queue/my_ticket 状态正常",
+      "pass": true,
+      "detail": "queuing"
+    },
+    {
+      "name": "[C1] 排队用户占位（无立即分配隔间）",
+      "pass": true,
+      "detail": "queued"
+    },
+    {
+      "name": "[C1] 高峰仿真触发成功",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "[S5] C1 算法不可用 -> 影子降级(v12_rule) 且核心业务可用",
+      "pass": true,
+      "detail": "degraded=8/8"
+    },
+    {
+      "name": "[S5] C1 降级原因为 process_unavailable",
+      "pass": true,
+      "detail": "['process_unavailable']"
+    },
+    {
+      "name": "[S5] C1 影子降级不改变用户可见 /predict（S4）",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "C2 存在可被终止的推理进程",
+      "pass": true,
+      "detail": "pids=[10904]"
+    },
+    {
+      "name": "[S5] C2 推理进程被终止后核心业务仍可用",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "[S5] C2 终止后 /predict 仍正常返回",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "[S5] C2 终止后影子仍产出预测（重启恢复或降级记录）",
+      "pass": true,
+      "detail": "new=1"
+    },
+    {
+      "name": "[S5] C2 服务自恢复（推理进程重新拉起）",
+      "pass": true,
+      "detail": "workers=[10923]"
+    },
+    {
+      "name": "[C] 非法特征被标记 rejected（不伪装为正常预测）",
+      "pass": true,
+      "detail": "{\"record_type\": \"prediction\", \"prediction_id\": \"ae913c1dc31048a8\", \"correlation_id\": null, \"snapshot_timestamp\": \"2026-12-01T13:31:03.780\", \"prediction_trigger\": \"predict\", \"mode\": \"shadow\", \"data_source\": \"test\", \"queue_len\": -5.0, \"free_stalls\": 1.0, \"features\": {\"hour\": 21, \"is_weekend\": 0, \"gender_F\": 1.0, \"load_per_stall\": -2.5}, \"mvp_wait_minutes\": -94.2, \"shadow_wait_minutes\": null, \"prediction_layer\": null, \"prediction_status\": \"rejected\", \"algorithm_version\": \"v1.2.0\", \"source_commit\": \"d4f7e41\", \"model_sha256\": null, \"inference_latency_ms\": null, \"ipc_latency_ms\": null, \"total_latency_ms\": 0.009, \"fallback_reason\": \"invalid_input\", \"warnings\": [\"queue_len 不可为负：-5.0\"], \"ts\": \"2026-12-01T13:31:03.780\"}"
+    },
+    {
+      "name": "[S7] 队列积压时触发有界丢弃（不无限排队）",
+      "pass": true,
+      "detail": "dropped=37 submitted=3"
+    },
+    {
+      "name": "[S7] 丢弃事件写入日志（可观测）",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "[S7] off 模式 /predict 无失败",
+      "pass": true,
+      "detail": "{\"samples\": 120, \"completed\": 120, \"failed\": 0, \"failure_rate\": 0.0, \"p50_ms\": 0.432, \"p95_ms\": 0.846, \"mean_ms\": 0.51, \"max_ms\": 1.022}"
+    },
+    {
+      "name": "[S7] shadow 模式 /predict 无失败（影子不阻塞取号）",
+      "pass": true,
+      "detail": "{\"samples\": 120, \"completed\": 120, \"failed\": 0, \"failure_rate\": 0.0, \"p50_ms\": 0.397, \"p95_ms\": 0.481, \"mean_ms\": 0.408, \"max_ms\": 0.612}"
+    },
+    {
+      "name": "[S7] shadow 不显著劣化 /predict（p50 增幅 < 50%%）",
+      "pass": true,
+      "detail": "off_p50=0.43 shadow_p50=0.40"
+    },
+    {
+      "name": "[S7] 后端关闭后无残留推理进程",
+      "pass": true,
+      "detail": "residual=[]"
+    }
+  ],
+  "metrics": {
+    "D_perf": {
+      "off": {
+        "samples": 120,
+        "completed": 120,
+        "failed": 0,
+        "failure_rate": 0.0,
+        "p50_ms": 0.432,
+        "p95_ms": 0.846,
+        "mean_ms": 0.51,
+        "max_ms": 1.022
+      },
+      "shadow": {
+        "samples": 120,
+        "completed": 120,
+        "failed": 0,
+        "failure_rate": 0.0,
+        "p50_ms": 0.397,
+        "p95_ms": 0.481,
+        "mean_ms": 0.408,
+        "max_ms": 0.612
+      },
+      "shadow_success": 69,
+      "shadow_degraded": 0,
+      "shadow_dropped": 27
+    },
+    "E_eval": {
+      "levels": {
+        "low": {
+          "occupied": 3,
+          "free_stalls": 12,
+          "queue_len": 0,
+          "mvp_wait_minutes": 0.0,
+          "shadow_wait_minutes": 0.0,
+          "shadow_unique_layers": [
+            "ml"
+          ],
+          "predictions": 11
+        },
+        "medium": {
+          "occupied": 8,
+          "free_stalls": 7,
+          "queue_len": 0,
+          "mvp_wait_minutes": 0.0,
+          "shadow_wait_minutes": 0.0,
+          "shadow_unique_layers": [
+            "ml"
+          ],
+          "predictions": 10
+        },
+        "high": {
+          "occupied": 15,
+          "free_stalls": 0,
+          "queue_len": 0,
+          "mvp_wait_minutes": 0.0,
+          "shadow_wait_minutes": 0.8,
+          "shadow_unique_layers": [
+            "ml"
+          ],
+          "predictions": 10
+        }
+      },
+      "label_samples": 12,
+      "note": "样本量不足（n=12），未完成真实业务精度验证；MAE/RMSE/Bias 仅为小样本仿真参考。",
+      "metrics": {
+        "mvp": {
+          "mae": 0.0,
+          "rmse": 0.0,
+          "bias": 0.0
+        },
+        "shadow": {
+          "mae": 0.0,
+          "rmse": 0.0,
+          "bias": 0.0
+        }
+      }
+    }
+  }
+}

@@ -432,6 +432,17 @@ def shutdown_algo_runtime() -> None:
         c.close()
 
 
+def prewarm_algo_runtime(timeout: Optional[float] = None) -> Dict[str, Any]:
+    """预热独立推理子进程（加载模型）。
+
+    **本函数是阻塞的**；"非阻塞预热"由调用方在后台线程中保证（见 algo_shadow）。
+    仅用于 shadow 模式，需显式调用；off 模式不得调用（避免启动推理进程）。
+    """
+    client = _get_client()
+    client.ensure_started(timeout=timeout)
+    return client.stats()
+
+
 # ============================================================
 # 5. 模型完整性（SHA-256，只读，先于任何反序列化）
 # ============================================================

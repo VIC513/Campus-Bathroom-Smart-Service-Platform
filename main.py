@@ -22,6 +22,14 @@ from fastapi import Depends   # 如果你原来没导 Depends，记得加上
 
 from simulator import simulator,SIM_CONFIG
 
+# Phase 2A：影子模式（off / shadow / active）。导入失败时安全降级为“不启用影子”，
+# 不影响任何原 MVP 业务路径。
+try:
+    import algo_shadow
+except Exception as _shadow_import_error:  # noqa: BLE001
+    algo_shadow = None
+    print(f"[影子模式] algo_shadow 导入失败，已禁用：{_shadow_import_error}")
+
 # ============================================================
 # 1. FastAPI 应用
 # ============================================================
@@ -65,7 +73,12 @@ def require_admin(user: dict = Depends(get_current_user)):
 # 2. Redis 连接与 Key 定义
 # ============================================================
 # 本机 Redis 5 不支持 RESP3 的 HELLO 握手，显式使用 RESP2，避免启动时报 unknown command `HELLO`
-r = redis.Redis(host="localhost", port=6379, decode_responses=True, protocol=2)
+# Phase 2A：连接参数可由环境变量覆盖，默认值与旧版完全一致（默认行为不变，便于隔离测试）
+REDIS_HOST = os.getenv("REDIS_HOST", "localhost")
+REDIS_PORT = int(os.getenv("REDIS_PORT", "6379"))
+REDIS_DB = int(os.getenv("REDIS_DB", "0"))
+r = redis.Redis(host=REDIS_HOST, port=REDIS_PORT, db=REDIS_DB,
+                decode_responses=True, protocol=2)
 QUEUE_KEY = "queue:female"  # 使用 Redis List 存排队队列
 
 # ============================================================
@@ -103,6 +116,46 @@ def notify_stalls_update():
         return
     message = json.dumps({"type": "stalls_update", "data": get_stalls()})
     asyncio.run_coroutine_threadsafe(manager.broadcast(message), _event_loop)
+
+# ============================================================
+# 3.1 影子模式接入（Phase 2A，最小范围；off 模式为空操作，绝不改变用户可见结果）
+# ============================================================
+def _shadow_submit_predict(queue_len, idle_count, hour, mvp_wait_minutes):
+    """/predict 触发点：在同一快照下提交影子预测（非阻塞）。"""
+    if algo_shadow is None:
+        return
+    try:
+        snap = algo_shadow.build_snapshot(queue_len, idle_count, hour)
+        algo_shadow.submit_prediction(
+            snap, trigger="predict", mvp_wait_minutes=mvp_wait_minutes)
+        # 顺带把长期未回填的关联记录标记为 incomplete（不阻塞业务）
+        algo_shadow.get_predictor().sweep_stale()
+    except Exception:
+        pass  # 影子失败绝不影响 /predict 返回值
+
+
+def _shadow_submit_join(ticket_id, queue_len, idle_count, hour):
+    """/queue 取号时刻触发点：以票号为匿名关联标识提交影子预测（非阻塞）。"""
+    if algo_shadow is None:
+        return
+    try:
+        snap = algo_shadow.build_snapshot(queue_len, idle_count, hour)
+        mvp = algo_shadow.mvp_wait_minutes(queue_len, idle_count)
+        algo_shadow.submit_prediction(
+            snap, trigger="queue_join", mvp_wait_minutes=mvp, correlation_id=ticket_id)
+    except Exception:
+        pass
+
+
+def _shadow_resolve(ticket_id, outcome):
+    """把实际结果回填到对应取号预测（仅取号时刻预测用于完整等待评价）。"""
+    if algo_shadow is None or not ticket_id:
+        return
+    try:
+        algo_shadow.resolve(ticket_id, outcome)
+    except Exception:
+        pass
+
 
 # ============================================================
 # 4. 预设选项
@@ -265,7 +318,18 @@ async def startup_event():
         await manager.broadcast(message)
 
     simulator.set_update_callback(on_update)
+    # Phase 2A：启动影子模式（off 模式为空操作，不启动任何推理进程）
+    if algo_shadow is not None:
+        algo_shadow.start()
+        print(f"[影子模式] mode={algo_shadow.mode()}（shadow 下后台预热推理进程）")
     print("[启动] 仿真器已绑定 Redis + WebSocket 回调")
+
+@app.on_event("shutdown")
+async def shutdown_event():
+    """Phase 2A：FastAPI 关闭时回收影子线程池与独立推理子进程。"""
+    if algo_shadow is not None:
+        algo_shadow.stop()
+        print("[影子模式] 已停止并回收推理进程")
 
 @app.websocket("/ws/stalls")
 async def websocket_stalls(websocket: WebSocket):
@@ -374,12 +438,16 @@ def predict():
     else:
         level = "high"
 
+    wait_minutes = round(wait_seconds / 60, 1)
+    # Phase 2A：在同一业务状态快照下后台生成新版算法预测（非阻塞，不改返回值）
+    _shadow_submit_predict(queue_len, idle_count, hour, wait_minutes)
+
     return {
         "queue_length": queue_len,
         "idle_stalls": idle_count,
         "avg_duration_used": avg_duration,
         "wait_seconds": wait_seconds,
-        "wait_minutes": round(wait_seconds / 60, 1),
+        "wait_minutes": wait_minutes,
         "level": level,
         "current_hour": hour
     }
@@ -485,6 +553,11 @@ def join_queue(req: QueueRequest, user: dict = Depends(require_user)):
     if r.exists(f"user:{username}:using_stall"):
         raise HTTPException(400, "您正在使用隔间，请先结束使用再取号！")
 
+    # Phase 2A：取号时刻的业务状态快照（在分配/入队变更之前采集，避免读到已变更状态）
+    snap_queue = get_queue_length()
+    snap_idle = count_by_status("idle")
+    snap_hour = datetime.now().hour
+
     counter = get_counter(); counter["female"] += 1
     ticket_id = f"F{counter['female']:04d}"; save_counter(counter)
     r.set(f"user:{username}:ticket", ticket_id, ex=86400) 
@@ -513,9 +586,11 @@ def join_queue(req: QueueRequest, user: dict = Depends(require_user)):
         
         ticket_map = get_ticket_map(); ticket_map[ticket_id] = stall["stall_id"]; save_ticket_map(ticket_map)
         notify_stalls_update()
+        _shadow_submit_join(ticket_id, snap_queue, snap_idle, snap_hour)
         return QueueResponse(ticket_id=ticket_id, position=0, estimated_wait=0, stall_id=stall["stall_id"])
 
     r.rpush(QUEUE_KEY, ticket_id)
+    _shadow_submit_join(ticket_id, snap_queue, snap_idle, snap_hour)
     return QueueResponse(ticket_id=ticket_id, position=r.llen(QUEUE_KEY), estimated_wait=r.llen(QUEUE_KEY)*1080, stall_id=None)
 @app.post("/queue/cancel")
 def cancel_queue(ticket_id: str, user: dict = Depends(require_user)):
@@ -525,6 +600,7 @@ def cancel_queue(ticket_id: str, user: dict = Depends(require_user)):
     removed = r.lrem(QUEUE_KEY, 1, ticket_id)
     if removed > 0:
         r.delete(f"user:{username}:ticket") # 别忘了把这把锁删了
+        _shadow_resolve(ticket_id, "cancelled")
         return {"message": "已取消排队", "ticket_id": ticket_id}
 
     # 2. 如果不在队列，说明已经分配了隔间（reserved 或 occupied）
@@ -549,7 +625,7 @@ def cancel_queue(ticket_id: str, user: dict = Depends(require_user)):
         r.delete(f"user:{username}:ticket") 
         release_stall_user(stall_id)
         notify_stalls_update()
-        
+        _shadow_resolve(ticket_id, "cancelled")
         return {"message": "已取消，隔间已释放", "ticket_id": ticket_id, "released_stall": stall_id}
 
     # 3. 如果都找不到，说明可能已经洗完了，强行清理一下残留的键值
@@ -602,6 +678,9 @@ def scan_checkin(req: ScanRequest, user: dict = Depends(require_user)):
     # 记录当前使用者（带过期时间），供离场/报修/管理员处理时校验与清理
     r.set(f"user:{username}:using_stall", req.stall_id, ex=7200)
     r.set(f"stall:{req.stall_id}:user", username, ex=7200)
+
+    # Phase 2A：核销即“成功入场”，回填该票号对应取号预测的实际等待（完整等待）
+    _shadow_resolve(my_ticket, "served")
 
     notify_stalls_update()
     return {"message": "扫码成功！检测到您已按时进入，开始计费。", "status": "success", "stall_id": req.stall_id}
