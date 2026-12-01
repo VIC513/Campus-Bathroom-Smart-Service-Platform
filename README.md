@@ -195,7 +195,9 @@
 | `GET /stats` | 新增 `avg_water_temp`（全楼平均水温） |
 | `POST /queue/scan_checkout` | 返回 `duration_seconds`、`is_valid`、`is_simulated`、`avg_water_temp`；不足 2 分钟 `is_valid=false` |
 | `GET /admin/pending` | 新增 `queue_length`、`avg_water_temp` |
-| Redis `usage:records` | 使用记录（最多 1000 条），字段含 `is_valid` / `is_simulated` / `water_temp`，供算法端消费 |
+| `POST /auth/login` | Token 新增 `iat` / `exp`，响应新增 `expires_in`（秒，默认 259200，可用 `JWT_EXPIRE_HOURS` 调整） |
+| `POST /queue/cancel` | 新增票号归属校验：非本人票号返回 403，管理员可代取消 |
+| Redis `usage:records` | 使用记录（默认保留 1000 条，可用 `USAGE_RECORD_LIMIT` 调整），字段含 `is_valid` / `is_simulated` / `water_temp`，供算法端消费 |
 | `POST /sim/trigger-peak` | 强制 15 满员 + 6 个 `SIMQ` 排队号 |
 
 ### 2. 仿真隔离
@@ -212,6 +214,13 @@
 - 管理端接入 `/admin/pending`，展示当前排队、待处理工单与平均水温。
 - WebSocket 快照同步 `used_seconds` / `water_temp` / `is_simulated`，水温与计时可实时刷新。
 
-### 4. 仍留后续迭代
+### 4. 已知问题修复
+
+- 写操作严格化：取号、预约、取消、核销、报修、维修操作失败时直接报错，不再回退 mock 伪造成功。
+- JWT 增加 `iat` / `exp`，默认 72 小时过期，可通过 `JWT_EXPIRE_HOURS` 调整；过期返回 401 提示重新登录。
+- `/queue/cancel` 增加票号归属校验，仅允许取消本人票号，管理员可代取消。
+- 新增 `SIM_AUTOSTART`（默认 false）控制仿真器随服务启动；新增 `USAGE_RECORD_LIMIT`（默认 1000）控制使用记录保留条数。
+
+### 5. 仍留后续迭代
 
 用水高峰曲线仍为前端 mock（团队决定暂缓替换）；洗澡报告与个人中心历史仍使用 localStorage（后端暂无历史查询接口）；多楼栋与数据库持久化未纳入本轮。
