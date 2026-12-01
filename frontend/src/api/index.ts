@@ -29,12 +29,11 @@ import {
   markStallMaintenance,
   mockAddFaultFeedback,
   mockGetAdminOverview,
-  mockFaultDone,
-  mockToggleMaintenanceAll,
 } from '@/mock/data'
 
 /**
- * API 层：真实 HTTP 优先，请求失败时回退到对应的 mock 实现，保证 UI 不白屏。
+ * API 层：读请求真实 HTTP 优先，失败时回退 mock 保证 UI 不白屏；
+ * 写请求走 strictFetch，失败直接抛错，避免伪造成功。
  */
 
 /**
@@ -53,6 +52,26 @@ async function safeFetch<T>(real: () => Promise<T>, mock: () => Promise<T>): Pro
     }
     console.warn('[api] 真实请求失败，回退 mock：', e)
     return mock()
+  }
+}
+
+/**
+ * 写操作专用包装：失败时直接抛出，绝不回退 mock。
+ * 避免后端不可用或 5xx 时出现「前端成功、后端未记录」的假成功。
+ */
+async function strictFetch<T>(real: () => Promise<T>, action: string): Promise<T> {
+  try {
+    return await real()
+  } catch (e) {
+    if (axios.isAxiosError(e) && e.response) {
+      const status = e.response.status
+      const detail = (e.response.data as { detail?: unknown } | undefined)?.detail
+      if (status >= 400 && status < 500) {
+        throw new Error(typeof detail === 'string' ? detail : `${action}未成功，请稍后重试`)
+      }
+      throw new Error(`${action}失败：后端异常（${status}），请稍后重试`)
+    }
+    throw new Error(`${action}失败：无法连接后端，请检查网络后重试`)
   }
 }
 
@@ -221,7 +240,7 @@ export async function getBathhouse(id: number): Promise<Bathhouse> {
 export async function takeTicket(bathhouseId: number): Promise<QueueTicket> {
   // 非真实楼栋不请求后端（后端只有 1 号楼），直接用模拟取号逻辑
   if (!isRealBuilding(bathhouseId)) return mockTakeTicket(bathhouseId)
-  return safeFetch(
+  return strictFetch(
     async () => {
       const dto = (await http.post('/queue', { user_id: currentUserId })) as QueueResultDto
       const ticket: QueueTicket = {
@@ -238,7 +257,7 @@ export async function takeTicket(bathhouseId: number): Promise<QueueTicket> {
       }
       return ticket
     },
-    () => mockTakeTicket(bathhouseId)
+    '取号'
   )
 }
 
@@ -252,7 +271,7 @@ export async function reserveStall(
 ): Promise<QueueTicket> {
   // 非真实楼栋直接走模拟预约（后端只有 1 号楼）
   if (!isRealBuilding(bathhouseId)) return mockReserveStall(bathhouseId, stallId)
-  return safeFetch(
+  return strictFetch(
     async () => {
       const dto = (await http.post('/queue', { user_id: currentUserId, stall_id: String(stallId) })) as QueueResultDto
       const assigned = dto.stall_id ?? String(stallId)
@@ -268,18 +287,18 @@ export async function reserveStall(
         assignedStall: assigned,
       }
     },
-    () => mockReserveStall(bathhouseId, stallId)
+    '预约隔间'
   )
 }
 
 /** 取消排队：真实 POST /api/queue/cancel?ticket_id=id */
 export async function cancelTicket(id: string): Promise<boolean> {
-  return safeFetch(
+  return strictFetch(
     async () => {
       await http.post(`/queue/cancel?ticket_id=${encodeURIComponent(id)}`)
       return true
     },
-    () => Promise.resolve(true)
+    '取消排队'
   )
 }
 
@@ -306,12 +325,12 @@ export async function fetchMyTicket(): Promise<MyTicketDto | null> {
 
 /** 扫码核销：后端把 reserved 置为 occupied，并校验票号与隔间是否匹配 */
 export async function scanCheckin(stallId: number | string): Promise<boolean> {
-  return safeFetch(
+  return strictFetch(
     async () => {
       await http.post('/queue/scan_checkin', { stall_id: String(stallId) })
       return true
     },
-    () => Promise.resolve(true)
+    '扫码入场'
   )
 }
 
@@ -342,8 +361,8 @@ export async function scanCheckout(stallId: number | string): Promise<CheckoutRe
 }
 
 /**
- * 报修：真实 POST /api/feedback/fault；失败回退为本地 mock 标记为故障。
- * 无论真实还是 mock，都同步在本地写一条报修记录，保证管理后台离线时也有工单可看。
+ * 报修：真实 POST /api/feedback/fault。
+ * 真实楼栋失败时直接报错，不再本地伪造成工单，避免「前端成功、后端未记录」。
  */
 export async function reportFault(
   bathhouseId: number,
@@ -366,7 +385,7 @@ export async function reportFault(
     markLocally()
     return Promise.resolve({ ok: true, stallId, type })
   }
-  return safeFetch(
+  return strictFetch(
     async () => {
       const body = {
         stall_id: String(stallId),
@@ -378,10 +397,7 @@ export async function reportFault(
       const res = (await http.post('/feedback/fault', body)) as { message?: string }
       return { ok: true, stallId, type, message: res.message }
     },
-    () => {
-      markLocally()
-      return Promise.resolve({ ok: true, stallId, type })
-    }
+    '报修'
   )
 }
 
@@ -494,30 +510,27 @@ export async function getAdminPending(): Promise<AdminPendingDto | null> {
   }
 }
 
-/** 完成某隔间维修：真实 POST /admin/fault-done?stall_id=；失败回退本地 mock */
+/** 完成某隔间维修：真实 POST /admin/fault-done?stall_id=；失败直接报错，不伪造成功 */
 export async function adminFaultDone(stallId: string): Promise<boolean> {
-  return safeFetch(
+  return strictFetch(
     async () => {
       await http.post(`/admin/fault-done?stall_id=${encodeURIComponent(stallId)}`)
       return true
     },
-    () => {
-      mockFaultDone(stallId)
-      return Promise.resolve(true)
-    }
+    '完成维修'
   )
 }
 
 /**
  * 一键切换全部维修：
- * 真实 POST /admin/maintenance-all（返回 action: start|end）；失败回退本地 mock。
+ * 真实 POST /admin/maintenance-all（返回 action: start|end）；失败直接报错，不伪造成功。
  */
 export async function adminToggleMaintenanceAll(): Promise<'start' | 'end'> {
-  return safeFetch(
+  return strictFetch(
     async () => {
       const res = (await http.post('/admin/maintenance-all')) as { action?: string }
       return res.action === 'end' ? 'end' : 'start'
     },
-    () => Promise.resolve(mockToggleMaintenanceAll())
+    '一键维修'
   )
 }

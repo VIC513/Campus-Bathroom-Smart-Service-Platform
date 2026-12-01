@@ -8,6 +8,7 @@
 import random
 import asyncio
 import json
+import os
 import time
 from datetime import datetime
 
@@ -51,8 +52,10 @@ SIM_CONFIG = {
 WATER_TEMP_BASE = 41.0
 # 有效使用时长门槛：不足 2 分钟的记录由后端标记 is_valid=False，交给算法端过滤
 MIN_VALID_USAGE_SECONDS = 120
-# Redis List：算法端可直接消费的使用记录（最多保留 1000 条）
+# Redis List：算法端可直接消费的使用记录
 USAGE_RECORDS_KEY = "usage:records"
+# 记录保留上限可通过环境变量调整，避免长期运行时无界增长
+USAGE_RECORD_LIMIT = max(100, int(os.getenv("USAGE_RECORD_LIMIT", "1000")))
 
 
 def next_water_temp(prev=None) -> float:
@@ -92,7 +95,7 @@ def record_usage(
     }
     try:
         redis_client.rpush(USAGE_RECORDS_KEY, json.dumps(record))
-        redis_client.ltrim(USAGE_RECORDS_KEY, -1000, -1)
+        redis_client.ltrim(USAGE_RECORDS_KEY, -USAGE_RECORD_LIMIT, -1)
     except Exception:
         # 记录写入失败不能影响主流程
         pass

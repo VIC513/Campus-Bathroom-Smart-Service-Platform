@@ -7,7 +7,7 @@
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel
 from typing import List, Optional
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 import asyncio
 import random
 import redis
@@ -40,6 +40,8 @@ app = FastAPI(
 # JWT 密钥优先取环境变量；未配置时随机生成（进程重启后旧 Token 失效）
 SECRET_KEY = os.getenv("JWT_SECRET") or secrets.token_urlsafe(48)
 ALGORITHM = "HS256"
+# Token 有效期：默认 72 小时，可通过 JWT_EXPIRE_HOURS 调整
+JWT_EXPIRE_HOURS = int(os.getenv("JWT_EXPIRE_HOURS", "72"))
 
 # 管理员初始账号：仅用于本地演示，部署时务必通过环境变量覆盖
 ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "admin")
@@ -55,8 +57,10 @@ def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(securit
     if not credentials: return None
     try:
         return jwt.decode(credentials.credentials, SECRET_KEY, algorithms=[ALGORITHM])
-    except:
-        raise HTTPException(status_code=401, detail="无效或过期的凭证")
+    except jwt.ExpiredSignatureError:
+        raise HTTPException(status_code=401, detail="登录已过期，请重新登录")
+    except jwt.InvalidTokenError:
+        raise HTTPException(status_code=401, detail="无效的登录凭证")
 
 def require_user(user: dict = Depends(get_current_user)):
     if user is None: raise HTTPException(status_code=401, detail="请先登录")
@@ -299,6 +303,11 @@ async def startup_event():
     simulator.set_update_callback(on_update)
     print("[启动] 仿真器已绑定 Redis + WebSocket 回调")
 
+    # 可选：SIM_AUTOSTART=true 时随服务自动启动仿真器（默认关闭，避免干扰真实演示）
+    if os.getenv("SIM_AUTOSTART", "false").lower() in ("1", "true", "yes", "on"):
+        simulator.start()
+        print("[启动] SIM_AUTOSTART=true，仿真器已自动启动")
+
 @app.websocket("/ws/stalls")
 async def websocket_stalls(websocket: WebSocket):
     await manager.connect(websocket)
@@ -327,8 +336,24 @@ def login(data: AuthModel):
     user_info = json.loads(user_raw)
     if user_info["password"] != get_hash(data.password): raise HTTPException(400, "账号或密码错误")
     
-    token = jwt.encode({"sub": data.username, "role": user_info["role"]}, SECRET_KEY, algorithm=ALGORITHM)
-    return {"access_token": token, "role": user_info["role"], "username": data.username}
+    # 显式写入签发时间与过期时间，避免 Token 永久有效
+    now = datetime.now(timezone.utc)
+    token = jwt.encode(
+        {
+            "sub": data.username,
+            "role": user_info["role"],
+            "iat": now,
+            "exp": now + timedelta(hours=JWT_EXPIRE_HOURS),
+        },
+        SECRET_KEY,
+        algorithm=ALGORITHM,
+    )
+    return {
+        "access_token": token,
+        "role": user_info["role"],
+        "username": data.username,
+        "expires_in": JWT_EXPIRE_HOURS * 3600,
+    }
 
 
 @app.get("/")
@@ -571,7 +596,12 @@ def join_queue(req: QueueRequest, user: dict = Depends(require_user)):
 @app.post("/queue/cancel")
 def cancel_queue(ticket_id: str, user: dict = Depends(require_user)):
     username = user.get("sub")
-    
+
+    # 归属校验：只能取消自己的票号；管理员可代取消，便于现场处理
+    my_ticket = r.get(f"user:{username}:ticket")
+    if user.get("role") != "admin" and my_ticket != ticket_id:
+        raise HTTPException(status_code=403, detail="无权取消他人的票号")
+
     # 1. 先尝试从排队队列中删除
     removed = r.lrem(QUEUE_KEY, 1, ticket_id)
     if removed > 0:
