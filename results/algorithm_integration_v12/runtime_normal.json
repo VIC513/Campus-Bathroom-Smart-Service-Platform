@@ -1,0 +1,284 @@
+{
+  "B_client_protocol_perf": {
+    "checks": [
+      {
+        "name": "冷启动成功且进程存活",
+        "pass": true,
+        "detail": "pid=9818"
+      },
+      {
+        "name": "health.model_loaded=True",
+        "pass": true,
+        "detail": "{'status': 'healthy', 'pid': 9818, 'uptime_s': 4.177, 'model_loaded': True, 'protocol_version': '1.0', 'ipc_latency_ms': 0.0885}"
+      },
+      {
+        "name": "algorithm_version=v1.2.0",
+        "pass": true,
+        "detail": "v1.2.0"
+      },
+      {
+        "name": "source_commit 以 d4f7e41 开头",
+        "pass": true,
+        "detail": "d4f7e415cf21808761dd86f2e86f34d5f3a32d64"
+      },
+      {
+        "name": "feature_cols 为 7 特征",
+        "pass": true,
+        "detail": "['queue_len', 'free_stalls', 'load_per_stall', 'hour_seg', 'is_peak', 'weekend', 'gender_F']"
+      },
+      {
+        "name": "output_cap_min == 60",
+        "pass": true,
+        "detail": "60.0"
+      },
+      {
+        "name": "backend == LightGBM",
+        "pass": true,
+        "detail": "LightGBM"
+      },
+      {
+        "name": "C1 落在期望区间 [0.0, 0.5]",
+        "pass": true,
+        "detail": "wait_min=0.0"
+      },
+      {
+        "name": "C1 选层为 ml",
+        "pass": true,
+        "detail": "ml"
+      },
+      {
+        "name": "C2 落在期望区间 [0.0, 3.0]",
+        "pass": true,
+        "detail": "wait_min=2.1"
+      },
+      {
+        "name": "C2 选层为 ml",
+        "pass": true,
+        "detail": "ml"
+      },
+      {
+        "name": "C3 落在期望区间 [1.0, 7.0]",
+        "pass": true,
+        "detail": "wait_min=3.2"
+      },
+      {
+        "name": "C3 选层为 ml",
+        "pass": true,
+        "detail": "ml"
+      },
+      {
+        "name": "C4 落在期望区间 [5.0, 20.0]",
+        "pass": true,
+        "detail": "wait_min=8.2"
+      },
+      {
+        "name": "C4 选层为 ml",
+        "pass": true,
+        "detail": "ml"
+      },
+      {
+        "name": "C5 落在期望区间 [3.0, 15.0]",
+        "pass": true,
+        "detail": "wait_min=6.1"
+      },
+      {
+        "name": "C5 选层为 ml",
+        "pass": true,
+        "detail": "ml"
+      },
+      {
+        "name": "C6 落在期望区间 [1.0, 12.0]",
+        "pass": true,
+        "detail": "wait_min=3.2"
+      },
+      {
+        "name": "C6 选层为 ml",
+        "pass": true,
+        "detail": "ml"
+      },
+      {
+        "name": "C7 落在期望区间 [0.0, 25.0]",
+        "pass": true,
+        "detail": "wait_min=4.8"
+      },
+      {
+        "name": "C7 选层为 ml",
+        "pass": true,
+        "detail": "ml"
+      },
+      {
+        "name": "C8 非法 hour=25 被拒（invalid_input）",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "记录到端到端 IPC 耗时",
+        "pass": true,
+        "detail": "n=20"
+      },
+      {
+        "name": "记录到模型推理耗时",
+        "pass": true,
+        "detail": "n=20"
+      },
+      {
+        "name": "连续 100 次全部成功且数值稳定",
+        "pass": true,
+        "detail": "unique=[4.0]"
+      },
+      {
+        "name": "algo_service 预测层为 ml",
+        "pass": true,
+        "detail": "ml"
+      },
+      {
+        "name": "algo_service 透传 model_sha256",
+        "pass": true,
+        "detail": "dc9333891d972566"
+      },
+      {
+        "name": "algo_service 未降级",
+        "pass": true,
+        "detail": ""
+      }
+    ],
+    "metrics": {
+      "cold_start_ms": 4223.7,
+      "model_info": {
+        "algorithm_version": "v1.2.0",
+        "source_commit": "d4f7e415cf21808761dd86f2e86f34d5f3a32d64",
+        "feature_schema_version": "v1.2.0.7f",
+        "model_sha256": "dc9333891d972566a330d55c58d6b4bae70fde1b246f584ad4804af0cebcf87d",
+        "feature_cols": [
+          "queue_len",
+          "free_stalls",
+          "load_per_stall",
+          "hour_seg",
+          "is_peak",
+          "weekend",
+          "gender_F"
+        ],
+        "default_layer": "ml",
+        "total_stalls": 15,
+        "avg_duration_min": 20.69,
+        "output_cap_min": 60.0,
+        "queue_train_max": 47.0,
+        "backend": "LightGBM",
+        "python_version": "3.12.15",
+        "ipc_latency_ms": 0.1748
+      },
+      "standard_cases": [
+        {
+          "id": "C1",
+          "input": {
+            "queue_len": 0,
+            "free_stalls": 8,
+            "hour": 15
+          },
+          "wait_min": 0.0,
+          "layer": "ml",
+          "expected_range": [
+            0.0,
+            0.5
+          ]
+        },
+        {
+          "id": "C2",
+          "input": {
+            "queue_len": 2,
+            "free_stalls": 5,
+            "hour": 20
+          },
+          "wait_min": 2.1,
+          "layer": "ml",
+          "expected_range": [
+            0.0,
+            3.0
+          ]
+        },
+        {
+          "id": "C3",
+          "input": {
+            "queue_len": 6,
+            "free_stalls": 2,
+            "hour": 20
+          },
+          "wait_min": 3.2,
+          "layer": "ml",
+          "expected_range": [
+            1.0,
+            7.0
+          ]
+        },
+        {
+          "id": "C4",
+          "input": {
+            "queue_len": 12,
+            "free_stalls": 0,
+            "hour": 21
+          },
+          "wait_min": 8.2,
+          "layer": "ml",
+          "expected_range": [
+            5.0,
+            20.0
+          ]
+        },
+        {
+          "id": "C5",
+          "input": {
+            "queue_len": 8,
+            "free_stalls": 0,
+            "hour": 21
+          },
+          "wait_min": 6.1,
+          "layer": "ml",
+          "expected_range": [
+            3.0,
+            15.0
+          ]
+        },
+        {
+          "id": "C6",
+          "input": {
+            "queue_len": 5,
+            "free_stalls": 1,
+            "hour": 20
+          },
+          "wait_min": 3.2,
+          "layer": "ml",
+          "expected_range": [
+            1.0,
+            12.0
+          ]
+        },
+        {
+          "id": "C7",
+          "input": {
+            "queue_len": 6,
+            "hour": 21
+          },
+          "wait_min": 4.8,
+          "layer": "ml",
+          "expected_range": [
+            0.0,
+            25.0
+          ]
+        }
+      ],
+      "ipc_latency_ms": {
+        "min": 1.0033,
+        "median": 1.101,
+        "max": 1.4993
+      },
+      "inference_latency_ms": {
+        "min": 0.8809,
+        "median": 0.9725,
+        "max": 1.3503
+      },
+      "seq100_total_s": 0.107,
+      "seq100_avg_ms": 1.0677
+    },
+    "error": null
+  }
+}

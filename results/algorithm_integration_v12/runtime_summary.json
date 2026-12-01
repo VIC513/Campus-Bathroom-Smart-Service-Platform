@@ -1,0 +1,257 @@
+{
+  "phase": "1.8H",
+  "generated_at": "2026-12-01T13:13:18.292378",
+  "total_checks": 104,
+  "passed": 104,
+  "failed": 0,
+  "result": "PASS",
+  "metrics": {
+    "A. 环境与依赖隔离": {
+      "main_venv_numpy_importable": true
+    },
+    "B. 正常路径（客户端 / 协议 / 性能）": {
+      "cold_start_ms": 4223.7,
+      "model_info": {
+        "algorithm_version": "v1.2.0",
+        "source_commit": "d4f7e415cf21808761dd86f2e86f34d5f3a32d64",
+        "feature_schema_version": "v1.2.0.7f",
+        "model_sha256": "dc9333891d972566a330d55c58d6b4bae70fde1b246f584ad4804af0cebcf87d",
+        "feature_cols": [
+          "queue_len",
+          "free_stalls",
+          "load_per_stall",
+          "hour_seg",
+          "is_peak",
+          "weekend",
+          "gender_F"
+        ],
+        "default_layer": "ml",
+        "total_stalls": 15,
+        "avg_duration_min": 20.69,
+        "output_cap_min": 60.0,
+        "queue_train_max": 47.0,
+        "backend": "LightGBM",
+        "python_version": "3.12.15",
+        "ipc_latency_ms": 0.1748
+      },
+      "standard_cases": [
+        {
+          "id": "C1",
+          "input": {
+            "queue_len": 0,
+            "free_stalls": 8,
+            "hour": 15
+          },
+          "wait_min": 0.0,
+          "layer": "ml",
+          "expected_range": [
+            0.0,
+            0.5
+          ]
+        },
+        {
+          "id": "C2",
+          "input": {
+            "queue_len": 2,
+            "free_stalls": 5,
+            "hour": 20
+          },
+          "wait_min": 2.1,
+          "layer": "ml",
+          "expected_range": [
+            0.0,
+            3.0
+          ]
+        },
+        {
+          "id": "C3",
+          "input": {
+            "queue_len": 6,
+            "free_stalls": 2,
+            "hour": 20
+          },
+          "wait_min": 3.2,
+          "layer": "ml",
+          "expected_range": [
+            1.0,
+            7.0
+          ]
+        },
+        {
+          "id": "C4",
+          "input": {
+            "queue_len": 12,
+            "free_stalls": 0,
+            "hour": 21
+          },
+          "wait_min": 8.2,
+          "layer": "ml",
+          "expected_range": [
+            5.0,
+            20.0
+          ]
+        },
+        {
+          "id": "C5",
+          "input": {
+            "queue_len": 8,
+            "free_stalls": 0,
+            "hour": 21
+          },
+          "wait_min": 6.1,
+          "layer": "ml",
+          "expected_range": [
+            3.0,
+            15.0
+          ]
+        },
+        {
+          "id": "C6",
+          "input": {
+            "queue_len": 5,
+            "free_stalls": 1,
+            "hour": 20
+          },
+          "wait_min": 3.2,
+          "layer": "ml",
+          "expected_range": [
+            1.0,
+            12.0
+          ]
+        },
+        {
+          "id": "C7",
+          "input": {
+            "queue_len": 6,
+            "hour": 21
+          },
+          "wait_min": 4.8,
+          "layer": "ml",
+          "expected_range": [
+            0.0,
+            25.0
+          ]
+        }
+      ],
+      "ipc_latency_ms": {
+        "min": 1.0033,
+        "median": 1.101,
+        "max": 1.4993
+      },
+      "inference_latency_ms": {
+        "min": 0.8809,
+        "median": 0.9725,
+        "max": 1.3503
+      },
+      "seq100_total_s": 0.107,
+      "seq100_avg_ms": 1.0677
+    },
+    "C. 多调用方并发 + 请求/响应 ID 一致性": {
+      "concurrency": {
+        "threads": 8,
+        "per_thread": 15,
+        "total": 120,
+        "elapsed_s": 0.024,
+        "max_inflight": 4
+      },
+      "concurrency_real": {
+        "threads": 8,
+        "per_thread": 15,
+        "total": 120,
+        "elapsed_s": 0.134,
+        "p50_ms": 3.812,
+        "p95_ms": 19.84,
+        "max_ms": 79.531,
+        "layers": [
+          "ml"
+        ],
+        "timeouts": 0,
+        "protocol_errors": 0
+      }
+    },
+    "D. 原始协议一致性（独立于客户端）": {},
+    "E. 非法输入（客户端 + 适配层）": {},
+    "F. 子进程启动失败": {},
+    "G. 运行中被终止 + 服务恢复": {},
+    "H. 推理超时与迟到响应": {},
+    "I. stdout 协议污染": {},
+    "J. stderr 大量输出稳定性": {
+      "stderr_flood_response_s": 0.858
+    },
+    "K. 子进程崩溃 + 重启退避与限次": {},
+    "L. 算法关闭时不启动新版推理进程 + 原 MVP 公式": {},
+    "M. 模型运行故障降级 v12_rule（不依赖 ML 库）": {
+      "v12_rule_fallback": {
+        "input": {
+          "queue_len": 8,
+          "free_stalls": 0
+        },
+        "wait_minutes": 12.3,
+        "expected": 12.3
+      }
+    },
+    "N. 新旧模型分别加载 + 模块路径核对": {
+      "module_probe_new": {
+        "file": "/Users/vic/Campus-Bathroom-Smart-Service-Platform/algorithms/v1.2.0/wait_time_predictor.py",
+        "version": "v1.2.0",
+        "module_cols": [
+          "queue_len",
+          "free_stalls",
+          "load_per_stall",
+          "hour_seg",
+          "is_peak",
+          "weekend",
+          "gender_F"
+        ],
+        "loaded_cols": [
+          "queue_len",
+          "free_stalls",
+          "load_per_stall",
+          "hour_seg",
+          "is_peak",
+          "weekend",
+          "gender_F"
+        ]
+      },
+      "module_probe_legacy": {
+        "file": "/Users/vic/Campus-Bathroom-Smart-Service-Platform/algorithms/wait_time_predictor.py",
+        "version": null,
+        "module_cols": [
+          "queue_len",
+          "free_stalls",
+          "load_per_stall",
+          "hour_seg",
+          "temperature",
+          "avg_duration",
+          "is_peak",
+          "is_fault_area",
+          "weekend",
+          "gender_F"
+        ],
+        "loaded_cols": [
+          "queue_len",
+          "free_stalls",
+          "load_per_stall",
+          "hour_seg",
+          "temperature",
+          "avg_duration",
+          "is_peak",
+          "is_fault_area",
+          "weekend",
+          "gender_F"
+        ]
+      }
+    },
+    "O. 多次启动与关闭 + 无残留子进程": {
+      "lifecycle_pids": [
+        9857,
+        9859,
+        9861,
+        9863,
+        9865
+      ],
+      "residual_worker_pids": []
+    }
+  },
+  "failed_checks": []
+}

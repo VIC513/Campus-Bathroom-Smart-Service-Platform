@@ -1,0 +1,28 @@
+{
+  "checks": [
+    {
+      "name": "主 .venv 不能 import joblib（无 ML 依赖）",
+      "pass": true,
+      "detail": "ModuleNotFoundError: No module named 'joblib'"
+    },
+    {
+      "name": "主 .venv 仍可 import numpy（业务依赖保留）",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": ".venv-algo 可 import joblib/lightgbm/sklearn",
+      "pass": true,
+      "detail": "rc=0"
+    },
+    {
+      "name": "导入 algo_service 不引入 ML 库",
+      "pass": true,
+      "detail": "leaked=[] rc=0"
+    }
+  ],
+  "metrics": {
+    "main_venv_numpy_importable": true
+  },
+  "error": null
+}

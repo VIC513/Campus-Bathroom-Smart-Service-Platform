@@ -1,0 +1,63 @@
+{
+  "checks": [
+    {
+      "name": "并发无异常",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "并发请求数完整",
+      "pass": true,
+      "detail": "got=120"
+    },
+    {
+      "name": "请求/响应严格配对（回显 queue_len 一致）",
+      "pass": true,
+      "detail": "mismatch=0"
+    },
+    {
+      "name": "每次响应携带唯一 request_id",
+      "pass": true,
+      "detail": "unique=120"
+    },
+    {
+      "name": "客户端无超时/协议错误",
+      "pass": true,
+      "detail": "{'timeouts': 0, 'proto_err': 0}"
+    },
+    {
+      "name": "真实 worker 并发全部完成",
+      "pass": true,
+      "detail": "got=120"
+    },
+    {
+      "name": "真实 worker 并发无降级/超时",
+      "pass": true,
+      "detail": "{'layers': ['ml'], 'timeouts': 0}"
+    }
+  ],
+  "metrics": {
+    "concurrency": {
+      "threads": 8,
+      "per_thread": 15,
+      "total": 120,
+      "elapsed_s": 0.024,
+      "max_inflight": 4
+    },
+    "concurrency_real": {
+      "threads": 8,
+      "per_thread": 15,
+      "total": 120,
+      "elapsed_s": 0.134,
+      "p50_ms": 3.812,
+      "p95_ms": 19.84,
+      "max_ms": 79.531,
+      "layers": [
+        "ml"
+      ],
+      "timeouts": 0,
+      "protocol_errors": 0
+    }
+  },
+  "error": null
+}

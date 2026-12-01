@@ -1,0 +1,176 @@
+{
+  "E. 非法输入（客户端 + 适配层）": {
+    "checks": [
+      {
+        "name": "客户端拒绝 NaN queue_len（invalid_input）",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "客户端拒绝 +Inf queue_len（invalid_input）",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "客户端拒绝 负数 queue_len（invalid_input）",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "客户端拒绝 字符串 queue_len（invalid_input）",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "客户端拒绝 hour=25 越界（invalid_input）",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "客户端拒绝 hour 非整数（invalid_input）",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "适配层拒绝 None queue_len（AlgoInputError）",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "适配层拒绝 free_stalls 超总数（AlgoInputError）",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "适配层拒绝 NaN temperature（AlgoInputError）",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "适配层拒绝 负数 avg_duration（AlgoInputError）",
+        "pass": true,
+        "detail": ""
+      }
+    ],
+    "metrics": {},
+    "error": null
+  },
+  "F. 子进程启动失败": {
+    "checks": [
+      {
+        "name": "解释器缺失 -> AlgoUnavailableError",
+        "pass": true,
+        "detail": "AlgoUnavailableError"
+      },
+      {
+        "name": "worker 脚本缺失 -> AlgoUnavailableError",
+        "pass": true,
+        "detail": "AlgoUnavailableError"
+      }
+    ],
+    "metrics": {},
+    "error": null
+  },
+  "G. 运行中被终止 + 服务恢复": {
+    "checks": [
+      {
+        "name": "被终止后可检测到进程不可用",
+        "pass": true,
+        "detail": "pid=9841"
+      },
+      {
+        "name": "服务恢复后可再次预测",
+        "pass": true,
+        "detail": "wait_min=4.0"
+      },
+      {
+        "name": "恢复后为新进程",
+        "pass": true,
+        "detail": "old=9841 new=9843"
+      },
+      {
+        "name": "重启计数增加",
+        "pass": true,
+        "detail": "1"
+      }
+    ],
+    "metrics": {},
+    "error": null
+  },
+  "H. 推理超时与迟到响应": {
+    "checks": [
+      {
+        "name": "首次预测触发超时",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "超时计数记录",
+        "pass": true,
+        "detail": "1"
+      },
+      {
+        "name": "迟到响应不污染后续请求",
+        "pass": true,
+        "detail": "wait_min=222（期望 222，若为 111 则发生错配）"
+      }
+    ],
+    "metrics": {},
+    "error": null
+  },
+  "I. stdout 协议污染": {
+    "checks": [
+      {
+        "name": "污染行被忽略，仍返回正确响应",
+        "pass": true,
+        "detail": "wait_min=333"
+      },
+      {
+        "name": "污染行被计数（protocol_errors>=1）",
+        "pass": true,
+        "detail": "4"
+      }
+    ],
+    "metrics": {},
+    "error": null
+  },
+  "J. stderr 大量输出稳定性": {
+    "checks": [
+      {
+        "name": "stderr 洪泛下无死锁，正常响应",
+        "pass": true,
+        "detail": "wait_min=444 dt=0.86s"
+      },
+      {
+        "name": "stderr 尾部已消费记录",
+        "pass": true,
+        "detail": ""
+      }
+    ],
+    "metrics": {
+      "stderr_flood_response_s": 0.858
+    },
+    "error": null
+  },
+  "K. 子进程崩溃 + 重启退避与限次": {
+    "checks": [
+      {
+        "name": "预测中崩溃 -> AlgoUnavailableError",
+        "pass": true,
+        "detail": "AlgoUnavailableError"
+      },
+      {
+        "name": "启动持续失败 -> 重启次数超限（有限重试）",
+        "pass": true,
+        "detail": "推理子进程重启次数超限（max_restarts=3）"
+      },
+      {
+        "name": "未无限重试（launch_count 受限）",
+        "pass": true,
+        "detail": "launch_count=4"
+      }
+    ],
+    "metrics": {},
+    "error": null
+  }
+}

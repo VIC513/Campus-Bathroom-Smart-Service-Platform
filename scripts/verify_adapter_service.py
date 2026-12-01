@@ -1,20 +1,19 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 """
-Phase 1/1.5 可重复运行测试：algo_service 适配层。
+Phase 1/1.5/1.8 可重复运行测试：algo_service 适配层（唯一运行期适配入口）。
 
 覆盖：
-  · 模型完整性校验（SHA-256，只读、不反序列化）
+  · 模型完整性校验（SHA-256，只读、不反序列化；指向 algorithms/v1.2.0/models）
   · 反序列化前完整性门禁（篡改模型应被拒绝加载）
   · 两个模型独立加载 / 独立失败
   · 单位转换、输入校验（AlgoInputError）
-  · ALGO_ENABLED 默认关闭行为（规则降级）
-  · allow_model=True 时的模型推理与选层
-  · 缺少真实 water_usage 时异常检测降级
-  · 推荐器未启用时 skip
+  · ALGO_ENABLED 默认关闭行为（原 MVP 规则，prediction_layer=mvp_rule）
+  · allow_model=True 时经独立推理子进程推理与选层（需 .venv-algo）
+  · 异常检测 / 跨区域推荐在 Phase 1.8 未启用（规则层 / skipped 语义）
   · 显式重试 reload_models()
 
-运行（必须使用独立算法环境）：
+运行（必须使用独立算法环境，因 allow_model=True 会拉起 .venv-algo 子进程）：
     .venv-algo/bin/python scripts/verify_adapter_service.py
 
 退出码：0 = 全部通过；1 = 存在失败项。
@@ -126,8 +125,8 @@ def test_disabled_behavior():
     check("source == rule_fallback(disabled)", r["source"] == "rule_fallback(disabled)")
     check("layer == rule", r["layer"] == "rule")
     check("未降级标记 degraded=False", r["degraded"] is False)
-    # 规则：free=0 -> wait = queue * avg_dur = 10 * 18.8333 = 188.33
-    check("规则值 = queue*avg = 188.33", abs(r["wait_minutes"] - 188.33) < 0.01,
+    # 规则：精确镜像 main.py /predict —— free=0 -> round((10*1130)/60, 1) = 188.3
+    check("规则值 = main.py /predict = 188.3", abs(r["wait_minutes"] - 188.3) < 1e-9,
           str(r["wait_minutes"]))
 
 
@@ -144,37 +143,42 @@ def test_model_path():
 
 
 def test_anomaly_adapter():
-    section("7. 异常检测适配（缺 water_usage -> 仅时长规则 + 降级标记）")
+    section("7. 异常检测适配（Phase 1.8 未启用模型：仅时长规则 + 降级标记）")
     r1 = S.detect_anomaly(duration_min=20, water_usage_l=None, hour=21, allow_model=True)
     r2 = S.detect_anomaly(duration_min=75, water_usage_l=None, hour=21, allow_model=True)
     print("  ", json.dumps(r1, ensure_ascii=False))
     print("  ", json.dumps(r2, ensure_ascii=False))
-    check("缺用水量 -> degraded=True", r1["degraded"] is True)
+    check("始终 degraded=True（模型未启用）", r1["degraded"] is True)
+    check("来源为 rule_only(phase1_8_not_enabled)",
+          r1["source"] == "rule_only(phase1_8_not_enabled)", str(r1["source"]))
     check("缺用水量 -> missing_features=['water_usage_l']",
           r1["missing_features"] == ["water_usage_l"])
-    check("20min 判为正常", r1["is_anomaly"] is False)
-    check("75min 判为异常", r2["is_anomaly"] is True)
+    check("20min 判为正常（规则层）", r1["is_anomaly"] is False)
+    check("75min 判为异常（规则层）", r2["is_anomaly"] is True)
 
     r3 = S.detect_anomaly(duration_min=20, water_usage_l=80.0, hour=21, allow_model=True)
     print("  ", json.dumps(r3, ensure_ascii=False))
-    check("提供用水量 -> 走模型 source=model", r3["source"] == "model")
+    check("提供用水量仍不启用模型（Phase 1.8 语义）",
+          r3["source"] == "rule_only(phase1_8_not_enabled)" and r3["degraded"] is True)
+    check("提供用水量 -> missing_features 为空", r3["missing_features"] == [])
 
 
 def test_recommend_adapter():
-    section("8. 推荐适配（未启用应 skip）")
+    section("8. 推荐适配（Phase 1.8 未启用：一律 skipped）")
     out = S.recommend_area("A", 20, {"A": 20, "B": 5},
                            {"A": {"walk_min": 0, "stalls": 15},
                             "B": {"walk_min": 3, "stalls": 10}},
                            allow_model=False)
     print("  ", json.dumps(out, ensure_ascii=False))
     check("未启用 -> skipped=True", out.get("skipped") is True)
+    check("来源为 not_enabled", out.get("source") == "not_enabled", str(out.get("source")))
 
     out2 = S.recommend_area("A", 40, {"A": 40, "B": 5},
                             {"A": {"walk_min": 0, "stalls": 15},
                              "B": {"walk_min": 3, "stalls": 10}},
                             allow_model=True)
     print("  ", json.dumps(out2, ensure_ascii=False))
-    check("启用 -> 推荐 B", out2.get("recommend") is True and out2.get("target_area") == "B")
+    check("即使 allow_model=True 仍未启用 -> skipped=True", out2.get("skipped") is True)
 
 
 def main():

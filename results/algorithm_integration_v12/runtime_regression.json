@@ -1,0 +1,215 @@
+{
+  "L. 算法关闭时不启动新版推理进程 + 原 MVP 公式": {
+    "checks": [
+      {
+        "name": "算法关闭 -> prediction_layer=mvp_rule",
+        "pass": true,
+        "detail": "mvp_rule"
+      },
+      {
+        "name": "算法关闭 -> 未创建推理客户端",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "算法关闭 -> 未降级标记",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "MVP 公式严格等于 main.py /predict(free=0)",
+        "pass": true,
+        "detail": "188.3 vs 188.3"
+      },
+      {
+        "name": "MVP 公式严格等于 main.py /predict(free>0)",
+        "pass": true,
+        "detail": "94.2 vs 94.2"
+      },
+      {
+        "name": "算法关闭时 get_status().client.created=False",
+        "pass": true,
+        "detail": ""
+      }
+    ],
+    "metrics": {},
+    "error": null
+  },
+  "M. 模型运行故障降级 v12_rule（不依赖 ML 库）": {
+    "checks": [
+      {
+        "name": "故障时降级到 v12_rule",
+        "pass": true,
+        "detail": "v12_rule"
+      },
+      {
+        "name": "降级标记 degraded=True",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "记录 fallback_reason=process_unavailable",
+        "pass": true,
+        "detail": "process_unavailable"
+      },
+      {
+        "name": "降级数值等于 v12 规则公式",
+        "pass": true,
+        "detail": "12.3 vs 12.3"
+      },
+      {
+        "name": "v12 规则封顶（q=50,free=0 -> 60）",
+        "pass": true,
+        "detail": "60.0"
+      }
+    ],
+    "metrics": {
+      "v12_rule_fallback": {
+        "input": {
+          "queue_len": 8,
+          "free_stalls": 0
+        },
+        "wait_minutes": 12.3,
+        "expected": 12.3
+      }
+    },
+    "error": null
+  },
+  "N. 新旧模型分别加载 + 模块路径核对": {
+    "checks": [
+      {
+        "name": "新版模块路径 = algorithms/v1.2.0/wait_time_predictor.py",
+        "pass": true,
+        "detail": "/Users/vic/Campus-Bathroom-Smart-Service-Platform/algorithms/v1.2.0/wait_time_predictor.py"
+      },
+      {
+        "name": "旧版模块路径 = algorithms/wait_time_predictor.py",
+        "pass": true,
+        "detail": "/Users/vic/Campus-Bathroom-Smart-Service-Platform/algorithms/wait_time_predictor.py"
+      },
+      {
+        "name": "新旧模块路径不同（无同名冲突）",
+        "pass": true,
+        "detail": ""
+      },
+      {
+        "name": "新版模型加载为 7 特征",
+        "pass": true,
+        "detail": "['queue_len', 'free_stalls', 'load_per_stall', 'hour_seg', 'is_peak', 'weekend', 'gender_F']"
+      },
+      {
+        "name": "旧版模型加载为 10 特征（含 temperature/avg_duration/is_fault_area）",
+        "pass": true,
+        "detail": "10"
+      },
+      {
+        "name": "新版 VERSION=v1.2.0",
+        "pass": true,
+        "detail": "v1.2.0"
+      }
+    ],
+    "metrics": {
+      "module_probe_new": {
+        "file": "/Users/vic/Campus-Bathroom-Smart-Service-Platform/algorithms/v1.2.0/wait_time_predictor.py",
+        "version": "v1.2.0",
+        "module_cols": [
+          "queue_len",
+          "free_stalls",
+          "load_per_stall",
+          "hour_seg",
+          "is_peak",
+          "weekend",
+          "gender_F"
+        ],
+        "loaded_cols": [
+          "queue_len",
+          "free_stalls",
+          "load_per_stall",
+          "hour_seg",
+          "is_peak",
+          "weekend",
+          "gender_F"
+        ]
+      },
+      "module_probe_legacy": {
+        "file": "/Users/vic/Campus-Bathroom-Smart-Service-Platform/algorithms/wait_time_predictor.py",
+        "version": null,
+        "module_cols": [
+          "queue_len",
+          "free_stalls",
+          "load_per_stall",
+          "hour_seg",
+          "temperature",
+          "avg_duration",
+          "is_peak",
+          "is_fault_area",
+          "weekend",
+          "gender_F"
+        ],
+        "loaded_cols": [
+          "queue_len",
+          "free_stalls",
+          "load_per_stall",
+          "hour_seg",
+          "temperature",
+          "avg_duration",
+          "is_peak",
+          "is_fault_area",
+          "weekend",
+          "gender_F"
+        ]
+      }
+    },
+    "error": null
+  },
+  "O. 多次启动与关闭 + 无残留子进程": {
+    "checks": [
+      {
+        "name": "第 1 轮 启动-预测-关闭 且进程回收",
+        "pass": true,
+        "detail": "pid=None"
+      },
+      {
+        "name": "第 2 轮 启动-预测-关闭 且进程回收",
+        "pass": true,
+        "detail": "pid=None"
+      },
+      {
+        "name": "第 3 轮 启动-预测-关闭 且进程回收",
+        "pass": true,
+        "detail": "pid=None"
+      },
+      {
+        "name": "第 4 轮 启动-预测-关闭 且进程回收",
+        "pass": true,
+        "detail": "pid=None"
+      },
+      {
+        "name": "第 5 轮 启动-预测-关闭 且进程回收",
+        "pass": true,
+        "detail": "pid=None"
+      },
+      {
+        "name": "5 轮使用 5 个不同子进程",
+        "pass": true,
+        "detail": "[9857, 9859, 9861, 9863, 9865]"
+      },
+      {
+        "name": "无残留 inference_worker.py 进程",
+        "pass": true,
+        "detail": "[]"
+      }
+    ],
+    "metrics": {
+      "lifecycle_pids": [
+        9857,
+        9859,
+        9861,
+        9863,
+        9865
+      ],
+      "residual_worker_pids": []
+    },
+    "error": null
+  }
+}

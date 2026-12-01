@@ -1,0 +1,97 @@
+{
+  "algorithm_version": "v1.2.0",
+  "feature_schema_version": "v1.2.0.7f",
+  "migrated_at": "2026-12-01",
+  "phase": "Phase 1.8B",
+  "source": {
+    "repo": "origin/algorithm",
+    "commit": "d4f7e415cf21808761dd86f2e86f34d5f3a32d64",
+    "commit_short": "d4f7e41",
+    "extraction_method": "git show d4f7e41:<path>（单文件提取，未合并 algorithm 分支）",
+    "frozen_baseline": true,
+    "freeze_note": "本轮冻结算法来源为 d4f7e41 / 模型 v1.2.0；不自动同步 origin/algorithm 后续提交"
+  },
+  "layout": {
+    "source_modules": [
+      "wait_time_predictor.py",
+      "anomaly_detector.py",
+      "recommender.py"
+    ],
+    "model_dir": "models/",
+    "offline_contract_dir": "contract/",
+    "note": "v1.2.0 为文件系统版本目录，仅由独立推理进程加入 sys.path 后以顶层模块名导入，不作为常规 Python 包名导入"
+  },
+  "files": {
+    "wait_time_predictor.py": {
+      "sha256": "f18fd8b872a429db72826a760add15191609f9e62a9e3e51232e0444b70dace0",
+      "source_name": "wait_time_predictor.py"
+    },
+    "anomaly_detector.py": {
+      "sha256": "fc05ed1ec9b5475b7b083df2f9c1d8ff6edb7410752ae4a6ad9a01d213088272",
+      "source_name": "anomaly_detector.py"
+    },
+    "recommender.py": {
+      "sha256": "d8fb3096ec792cf3b844b9060c318a0e4bfa161cab97182f501404bd65801fa9",
+      "source_name": "recommender.py"
+    },
+    "model_manifest.json": {
+      "sha256": "72174a7820d43ed249efe80385f6e7676c6e7578a0719a26fbce417cd726a27f",
+      "source_name": "model_manifest.json"
+    },
+    "contract/integration_contract.py": {
+      "sha256": "837fbb18a074723bd56d4e1ce6131d3ce0f58af9a58e3791ff2e925495407717",
+      "source_name": "integration_contract.py",
+      "role": "离线契约与验收对照，不在运行期加载"
+    },
+    "contract/integration_samples.json": {
+      "sha256": "032ed5cfe0078db0b7b94b1134f88069449410cd4aefeb6fe77b130df5d97ebc",
+      "source_name": "integration_samples.json",
+      "role": "机器可读契约与标准样例（C1-C8）"
+    }
+  },
+  "models": {
+    "models/wait_time_model.pkl": {
+      "role": "wait_time_predictor",
+      "source_name": "wait_time_model_v1.2.0.pkl",
+      "sha256": "dc9333891d972566a330d55c58d6b4bae70fde1b246f584ad4804af0cebcf87d",
+      "size_bytes": 962546,
+      "dedup_note": "canonical 与 versioned 在 d4f7e41 中逐字节一致，仅保存一份"
+    },
+    "models/anomaly_model.pkl": {
+      "role": "anomaly_detector",
+      "source_name": "anomaly_model_v1.2.0.pkl",
+      "sha256": "172ea85bea8bd752401473057d6bb9a871517f6c133a556a700f064a2de0b242",
+      "size_bytes": 1217074,
+      "dedup_note": "canonical 与 versioned 在 d4f7e41 中逐字节一致，仅保存一份"
+    }
+  },
+  "feature_cols": [
+    "queue_len",
+    "free_stalls",
+    "load_per_stall",
+    "hour_seg",
+    "is_peak",
+    "weekend",
+    "gender_F"
+  ],
+  "removed_from_ml": [
+    "temperature",
+    "avg_duration",
+    "is_fault_area"
+  ],
+  "role_avg_duration_min": 20.69,
+  "dependencies": {
+    "numpy": "2.4.6",
+    "pandas": "3.0.3",
+    "scikit-learn": "1.9.0",
+    "lightgbm": "4.7.0",
+    "joblib": "1.5.3"
+  },
+  "training_env": {
+    "python": "3.14.6",
+    "platform": "Windows-11-10.0.26300-SP0"
+  },
+  "runtime_env": ".venv-algo（Python 3.12.15 / macOS arm64），仅由独立推理进程加载",
+  "relative_path_note": "contract/integration_contract.py 保留原样（相对模型路径假定为同目录），迁移后位于 contract/ 子目录，运行期不加载、不依赖其相对路径；C1-C8 由运行期验证脚本直接对 v1.2.0 预测器复验。",
+  "status": "anomaly_detector / recommender 仅版本化保留源码，未启用业务调用"
+}

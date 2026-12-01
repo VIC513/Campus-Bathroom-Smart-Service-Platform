@@ -1,0 +1,81 @@
+{
+  "checks": [
+    {
+      "name": "health request_id 严格配对",
+      "pass": true,
+      "detail": "raw-A"
+    },
+    {
+      "name": "health status=ok",
+      "pass": true,
+      "detail": "ok"
+    },
+    {
+      "name": "health model_loaded=True",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "model_info request_id 严格配对",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "model_info algorithm_version=v1.2.0",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "predict_wait request_id 严格配对",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "predict_wait 在 C4 期望区间",
+      "pass": true,
+      "detail": "8.2"
+    },
+    {
+      "name": "非法输入返回 status=error",
+      "pass": true,
+      "detail": "error"
+    },
+    {
+      "name": "非法输入 error.type=invalid_input",
+      "pass": true,
+      "detail": "invalid_input"
+    },
+    {
+      "name": "非法输入 request_id 仍严格配对",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "协议版本错误 -> protocol_error",
+      "pass": true,
+      "detail": "protocol_error"
+    },
+    {
+      "name": "未知 action -> protocol_error",
+      "pass": true,
+      "detail": "protocol_error"
+    },
+    {
+      "name": "worker stdout 仅含结构化协议行",
+      "pass": true,
+      "detail": "lines=6"
+    },
+    {
+      "name": "shutdown 响应 ok",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "shutdown 后 worker 正常退出",
+      "pass": true,
+      "detail": "rc=0"
+    }
+  ],
+  "metrics": {},
+  "error": null
+}
