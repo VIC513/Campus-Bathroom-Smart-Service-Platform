@@ -1,172 +1,259 @@
-# 校园浴室智能调度平台 - 后端中台 (成员1)
+# 校园浴室智能调度系统 · 后端
 
-本项目为纯软件架构的“数字孪生”后端，基于 FastAPI 构建，实现了从数据仿真、状态缓存、排队调度到实时推送的完整闭环。
+> 课程小组项目 · 后端模块  
+> FastAPI + Redis + WebSocket + JWT，纯软件“数字孪生”实现：没有门磁和水流传感器，用仿真器产生状态，用 Redis 保存实时数据，用 WebSocket 把大盘推给前端。
 
-## 🚀 核心技术栈
-- **Web 框架**：FastAPI (Python 3.10+)
-- **数据存储**：Redis (高速缓存与状态持久化)
-- **实时通信**：WebSocket (状态秒级推送)
-- **仿真引擎**：基于 66 份真实问卷分布的数据仿真器
+系统打通了「线上取号 → 线下扫码 → 使用 → 退房 / 报修 → 后台处理」的完整闭环，包含 15 个隔间、单楼栋女生浴室、FIFO 排队和 3 分钟预约超时回收。
 
-## 📦 核心功能模块
-1. **数据仿真器 (Simulator)**
-   - 依据问卷调研（女生均时 18.8 分钟，晚高峰 21:00-23:00），自动模拟隔间状态流转（空闲 -> 占用 -> 空闲）。
-   - 支持一键高峰、暂停/恢复。
-2. **核心 API (20+ 接口)**
-   - 用户端：查询隔间、获取建议、排队取号、取消排队、故障/清理报修。
-   - 管理端：反馈列表查询、一键统一维修/清理、单个处理。
-3. **Redis 缓存**
-   - 隔间状态、排队队列、报修反馈均落盘 Redis，服务器重启数据不丢失。
-4. **WebSocket 实时推送**
-   - 端点：`ws://127.0.0.1:8000/ws/stalls`，仿真器状态变化每 5 秒主动推送前端。
+## 功能一览
 
-## 🛠️ 本地运行指南
-1. 启动 Redis (Memurai)
-2. 安装依赖：`pip install fastapi uvicorn redis websockets`
-3. 启动后端：`python -m uvicorn main:app --reload`
-4. 访问 Swagger 文档：`http://127.0.0.1:8000/docs`
+- **用户端**：查询隔间状态、等待预测、前往建议、取号排队、取消排队、扫码核销、退房结算、报修/报清理。
+- **管理端**：工单列表、待处理清单、单间完成维修/清理、一键全局维修/清理。
+- **仿真器**：基于问卷参数的到达与时长分布，5 秒一个 tick，支持一键晚高峰、启停、重置。
+- **实时推送**：`/ws/stalls` 每 5 秒广播全量隔间状态。
+- **鉴权**：JWT + 角色隔离（user / admin）。
+- **数据**：附带 7 天洗浴流水 `shower_logs.csv`，可直接用于等待预测与异常检测。
 
-## 📊 答辩/演示流程
-1. 调 `POST /sim/start` 启动仿真，观察隔间状态实时变化。
-2. 调 `POST /queue` 模拟用户排队取号。
-3. 运行 `test_ws.py` 展示 WebSocket 数据实时推送。
-4. 调 `POST /feedback/fault` 和 `GET /admin/feedback` 展示报修处理闭环。
+## 技术栈
 
-## 👨‍💻 负责人
-- 成员1 (后端 Lead & DevOps)
+| 组件 | 选型 |
+| :--- | :--- |
+| Web 框架 | FastAPI 0.141 |
+| ASGI 服务器 | uvicorn 0.53 |
+| 存储 | Redis（Memurai） |
+| 实时通信 | WebSocket |
+| 鉴权 | PyJWT（HS256） |
+| 数据处理 | numpy |
 
-本项目为纯软件架构的“数字孪生”后端，基于 Python FastAPI 构建。在无物理传感器硬件的限制下，通过自研的数据仿真引擎，实现了从状态生成、排队调度到实时推送的完整业务闭环。
+## 项目结构
 
-## 📂 核心文件结构
-- `main.py`：后端核心业务 API、状态机管理、多角色权限路由。
-- `simulator.py`：数据仿真引擎，基于真实问卷的正态分布算法。
-- `test_ws.py`：WebSocket 实时推送测试客户端。
+```text
+xianmufuzhi/
+├── main.py                 # API、状态机、鉴权、WebSocket
+├── simulator.py            # 后台仿真引擎（5s tick）
+├── data_generator.py       # 历史训练数据生成器（事件驱动仿真）
+├── shower_logs.csv         # 7 天洗浴流水，约 1500+ 条
+├── test_api_full.py        # 90 条后端功能测试
+├── test_results.json       # 最近一次测试结果
+├── test_ws.py              # WebSocket 推送冒烟测试
+├── requirements.txt
+├── .gitignore
+└── README.md
+```
 
----
+## 快速开始
 
-## 🚀 模块一：数据仿真器引擎 (simulator.py)
-**解决痛点**：无真实门磁/水流传感器，如何产生逼真数据？
-**技术实现**：利用 `asyncio` 开启后台异步协程，每 5 秒执行一次 Tick，遍历所有隔间。
-1. **真实参数注入**（基于 66 份校内问卷统计）：
-   - 均值时长：女生平均 18.8 分钟（1130 秒）。
-   - 波动标准差：450 秒，范围限定在 5 分钟 ~ 45 分钟之间。
-   - 时段权重：根据问卷统计的 24 小时到达概率表（19:00-23:00 为绝对高峰，进入概率最大）。
-2. **状态流转逻辑**：
-   - 若隔间为 `idle`（空闲），根据当前小时权重生成随机数，命中则流转为 `occupied`（占用）。
-   - 若隔间为 `occupied`（占用），累加已用时间；当时间超过系统生成的正态分布时长，流转回 `idle`。
+前置条件：Python 3.10+，本机 Redis 已运行在 `6379`（Windows 可用 Memurai）。
 
----
+```powershell
+# 1. 安装依赖
+pip install -r requirements.txt
 
-## 🧠 模块二：核心业务 API 与状态机 (main.py)
-系统采用严格的四态机设计：`idle` (空闲) / `occupied` (占用) / `cleaning` (清理中) / `fault` (维修中)。共提供 20+ 个 RESTful 接口。
+# 2. 启动服务
+python -m uvicorn main:app --port 8000
+```
 
-### 1. 用户端 (C端) 接口
-- **查状态与预测**：`GET /stalls` (查询隔间拓扑)、`GET /predict` (根据排队人数及当前时段预测等待时长)、`GET /recommend` (给用户前往建议)。
-- **排队取号**：`POST /queue` (有空位直接分配，无空位进入队列)。
-- **一键反馈（闭环起点）**：
-  - `POST /feedback/fault` (报修)：严格校验原因（水温异常/门锁损坏等）。
-  - `POST /feedback/cleaning` (报清理)：严格校验原因（地面湿滑/有垃圾等）。
+- 接口文档（Swagger）：<http://127.0.0.1:8000/docs>
+- 健康检查：<http://127.0.0.1:8000/health>，返回 `redis: ok` 才算正常
+- 首次启动会自动初始化 Redis：`stalls`、`feedback`、`ticket_counter`、`ticket_to_stall`
 
-### 2. 管理端 (B端) 接口
-- **工单处理**：`GET /admin/feedback` (查看用户反馈列表)、`GET /admin/pending` (查看待处理清单)。
-- **全局开关控制**：
-  - `POST /admin/maintenance-all`：一键让所有隔间进入维修，再点一次恢复空闲。
-  - `POST /admin/cleaning-all`：一键让所有隔间进入保洁，再点一次恢复空闲。
-- **单点闭环（终点）**：`POST /admin/fault-done` 和 `POST /admin/cleaning-done`，处理完成后隔间恢复 `idle`，并同步更新反馈工单状态。
+预置账号：
 
----
+| 角色 | 账号 | 密码 |
+| :--- | :--- | :--- |
+| 管理员 | `admin` | `admin123` |
+| 普通用户 | `user` | `user123` |
 
-## ⚡ 模块三：WebSocket 实时推送 (结合 test_ws.py)
-**解决痛点**：传统前端 HTTP 轮询导致高延迟与服务器高压。
-**技术实现**：
-- 在 FastAPI 中挂载 WebSocket 端点：`ws://127.0.0.1:8000/ws/stalls`。
-- 由 `ConnectionManager` 类统一管理所有活跃的前端连接。
-- **触发机制**：当 `simulator.py` 每次改变状态并写回数据后，立即触发回调，将最新的完整隔间状态数组通过 WebSocket 广播给所有在线的前端。
-- **实测效果**：运行 `test_ws.py`，终端无需刷新，每 5 秒自动打印 `[收到] stalls_update`，证明数据实现了毫秒级主动推送。
+> 账号存放在 Redis 中。如果执行过 `FLUSHDB` 或换了机器，需要先注册普通账号；管理员账号建议直接在 Redis 里写入，不要依赖注册接口传 `role`（见「已知限制」）。
 
----
+## 演示流程
 
-## 💻 快速启动与测试
-1. 启动 Memurai (本地 Redis 服务)。
-2. 终端运行：`python -m uvicorn main:app --reload`
-3. 浏览器打开 Swagger UI：`http://127.0.0.1:8000/docs`
-4. 终端运行：`python test_ws.py` (观察实时推送)。
+1. `POST /sim/reset` —— 清空队列、票号、工单，15 间恢复空闲。
+2. `POST /auth/login`（`user/user123`）—— 拿 token，后续请求带 `Authorization: Bearer <token>`。
+3. `POST /queue` —— 取号，直接分到 F01。
+4. `GET /queue/my_ticket` —— 返回 `calling`，提示前往 F01。
+5. `POST /queue/scan_checkin {"stall_id":"F01"}` —— 核销成功，F01 变红。
+6. `GET /queue/my_ticket` —— 返回 `using`，页面切到“使用中”。
+7. `POST /queue/checkout` —— 退房，返回本次时长与 `is_valid`，F01 变绿。
+8. 展示排队：`POST /sim/trigger-peak`（15 间占满 + 6 人排队），再取号得到 `position=7`；`POST /queue/cancel?ticket_id=...` 可取消。
+9. 展示报修：`POST /feedback/fault` → 管理员 `GET /admin/feedback?status=pending` → `POST /admin/fault-done?stall_id=F01`。
+10. 展示实时大盘：`POST /sim/start`，每 5 秒推送一次。演示期间不要反复 stop/start（见「已知限制」）。
 
-# 校园浴室智能调度系统 - 后端核心中台 (v5.0 终极闭环版)
-**负责人**：成员1 (后端 Lead & DevOps)
-**项目架构**：Python FastAPI + Redis + WebSocket + JWT (纯软件数字孪生架构)
+## 接口文档
 
-本项目为无物理硬件支撑下的“纯软件数字孪生”中台。基于用户线上取号、线下扫码的物理交互逻辑，实现了从数据仿真、状态机流转、Redis 高并发排队、JWT 权限隔离到 WebSocket 秒级推送的完整业务闭环。
+登录后统一使用 `Authorization: Bearer <access_token>`。除特别标注外，请求体均为 JSON。
 
----
+### 认证
 
-## 🚀 一、 核心业务闭环 (答辩绝对亮点)
+| 方法 | 路径 | 说明 |
+| :--- | :--- | :--- |
+| POST | `/auth/register` | body：`{username, password, role?}` |
+| POST | `/auth/login` | 返回 `{access_token, role, username}` |
 
-系统彻底打通了“线上排队”与“线下物理隔间”的交互，引入了严格的**状态机与超时核销机制**：
-1. **线上取号 (reserved)**：用户线上取号，系统分配隔间，状态变为 `reserved`（已预约/待核销）。
-2. **线下扫码 (occupied)**：用户到达浴室扫码。后端校验票号与隔间是否匹配，匹配则变更为 `occupied`（使用中）。
-3. **超时作废 (expired)**：若分配后 3 分钟内未扫码，仿真器后台自动触发倒计时，释放隔间变回 `idle`，并作废用户票号，提示重新排队。
-4. **线下冲突拦截**：若用户拿着 F01 的票去扫 F05 的门，系统将直接拦截并报错警告，防止资源抢占。
+### 公共查询（免登录）
 
----
+| 方法 | 路径 | 说明 |
+| :--- | :--- | :--- |
+| GET | `/` | 服务信息 |
+| GET | `/health` | 服务与 Redis 状态 |
+| GET | `/stats` | 各状态数量、队列长度、使用率（`occupied+reserved` / 15） |
+| GET | `/stalls` | 15 间全量；支持 `?status=idle`、`?stall_id=F01` |
+| GET | `/predict` | 预计等待秒数/分钟、拥堵等级 `low/medium/high` |
+| GET | `/recommend` | 前往建议 `good/ok/busy` |
+| WS | `/ws/stalls` | 隔间状态推送，5 秒一帧 |
 
-## 🔗 二、 前后端联调与状态字典（前端必看）
+### 用户（User Token）
 
-**1. 鉴权机制**
-- 登录接口：`POST /auth/login`（预置测试账号：`admin/admin123`，`user/user123`）
-- 前端需在 Header 中携带：`Authorization: Bearer <access_token>`
+| 方法 | 路径 | 参数 | 说明 |
+| :--- | :--- | :--- | :--- |
+| POST | `/queue` | body `{user_id}` | 有空闲直接分配并置 `reserved`，否则入队 |
+| GET | `/queue/my_ticket` | — | 我的票状态 |
+| POST | `/queue/cancel` | **query** `?ticket_id=F0001` | 取消排队或已分配隔间 |
+| POST | `/queue/scan_checkin` | body `{stall_id}` | 扫码核销；无票时现场建票 |
+| POST | `/queue/checkout` | 无 | 退房，返回 `used_time_seconds`、`is_valid` |
+| POST | `/feedback/fault` | body `{stall_id, reason, detail?, user_id}` | 报修 |
+| POST | `/feedback/cleaning` | 同上 | 报清理 |
 
-**2. 隔间状态字典 (Status)**
-前端页面（红绿黄大盘）需要根据以下状态渲染颜色：
-- `idle`：空闲（绿色，可扫码）
-- `reserved`：已预约，等待扫码（黄色，**不可被他人扫码占用**）
-- `occupied`：使用中（红色）
-- `cleaning` / `fault`：保洁/维修（灰色，不可用）
+报修原因白名单：`水温异常`、`门锁损坏`、`花洒堵塞`、`水压不足`、`水温调节旋钮损坏`、`无储物架或储物架损坏`、`其他`。  
+报清理原因白名单：`有前人留下的垃圾`、`地面严重积水`、`有异味`、`其他`。
 
-**3. 用户票号状态字典**
-通过 `GET /queue/my_ticket` 获取：
-- `no_ticket`：无票（显示去取号）
-- `queuing`：排队中（显示前面还有几人）
-- `calling`：已叫号分配（显示去对应隔间扫码）
-- `expired`：超时作废（弹窗提示“超时未核销，请重新排队”）
+### 管理员（Admin Token）
 
----
+| 方法 | 路径 | 参数 | 说明 |
+| :--- | :--- | :--- | :--- |
+| GET | `/admin/feedback` | `?type=fault|cleaning&status=pending|done` | 工单列表 |
+| GET | `/admin/pending` | — | 待处理隔间与工单数 |
+| POST | `/admin/fault-done` | **query** `?stall_id=F01` | 完成维修，恢复 `idle` |
+| POST | `/admin/cleaning-done` | **query** `?stall_id=F01` | 完成清理，恢复 `idle` |
+| POST | `/admin/maintenance-all` | 无 | 一键全部维修；再调一次全部恢复 |
+| POST | `/admin/cleaning-all` | 无 | 一键全部清理；再调一次全部恢复 |
 
-## 📚 三、 核心 API 模块清单
+### 仿真控制（Admin Token）
 
-### 1. 认证模块
-- `POST /auth/register` : 注册账号
-- `POST /auth/login` : 登录获取 Token
+| 方法 | 路径 | 说明 |
+| :--- | :--- | :--- |
+| POST | `/sim/start` | 启动后台仿真，5 秒一个 tick |
+| POST | `/sim/stop` | 停止仿真 |
+| GET | `/sim/status` | `running`、累计到达/完成数 |
+| POST | `/sim/trigger-peak` | 15 间占满 + 6 个幽灵用户排队 |
+| POST | `/sim/reset` | 清空队列、票号、工单，15 间恢复空闲 |
 
-### 2. 用户操作模块 (需 User Token)
-- `POST /queue` : 排队取号（自动分配空闲隔间并设为 `reserved`）。
-- `GET /queue/my_ticket` : 查询我的票号状态（含排队位次、分配隔间、超时提示）。
-- `POST /queue/cancel` : 取消排队或取消已分配隔间。
-- **`POST /queue/scan_checkin`** : **扫码核销核心接口**。前端传入扫到的 `stall_id`，后端执行：线下现场取号、进错门拦截、正常核销变 `occupied` 等全量逻辑。
+## 状态字典
 
-### 3. 管理员模块 (需 Admin Token)
-- `GET /admin/feedback` / `GET /admin/pending` : 查工单与待处理。
-- `POST /admin/maintenance-all` / `POST /admin/cleaning-all` : 一键全局维修/清理。
-- `POST /admin/fault-done` / `POST /admin/cleaning-done` : 单个完结工单。
+隔间状态：
 
-### 4. 演示与仿真控制 (需 Admin Token)
-- `POST /sim/start` / `POST /sim/stop` : 启停后台自动仿真器。
-- `POST /sim/trigger-peak` : 一键触发晚高峰。
-- `POST /sim/reset` : 清空所有状态，重置系统。
+| 值 | 含义 | 建议配色 |
+| :--- | :--- | :--- |
+| `idle` | 空闲，可扫码 | 绿 |
+| `reserved` | 已叫号待扫码（3 分钟内有效） | 黄 |
+| `occupied` | 使用中 | 红 |
+| `cleaning` | 清理中 | 灰 |
+| `fault` | 维修中 | 灰 |
 
----
+用户票状态（`GET /queue/my_ticket`）：
 
-## 💻 四、 本地启动指南
+| 值 | 含义 |
+| :--- | :--- |
+| `no_ticket` | 没有票 |
+| `queuing` | 排队中，返回 `position` |
+| `calling` | 已分配隔间，等待扫码 |
+| `using` | 已扫码，使用中（返回 `start_time`） |
+| `expired` | 超时未核销，票已作废（只提示一次） |
 
-1. **前置要求**：安装 Memurai (Redis) 并保持后台运行。
-2. **安装依赖**：`pip install fastapi uvicorn redis pyjwt websockets`
-3. **启动后端**：`python -m uvicorn main:app --reload`
-4. **交互式文档**：浏览器打开 `http://127.0.0.1:8000/docs`。
+WebSocket 推送格式：
 
-**👉 测试演示核心流程**：
-1. `POST /sim/reset` 重置。
-2. 登录获取 Token。
-3. `POST /queue` 取票（拿到 F01）。
-4. `POST /queue/scan_checkin` 传入 F01，模拟线下扫码。
-5. 观察 `GET /stalls` 中 F01 变成红色的 `occupied`。
-6. 等待 3 分钟（或修改代码里的超时时间），观察 F01 自动释放回 `idle`。
+```json
+{"type": "stalls_update", "data": [{"stall_id": "F01", "status": "occupied", "used_seconds": 35, "water_temp": 40.3}]}
+```
+
+## Redis 结构
+
+| Key | 类型 | 内容 |
+| :--- | :--- | :--- |
+| `stalls` | String(JSON) | 15 间状态数组 |
+| `queue:female` | List | 排队票号，FIFO |
+| `ticket_to_stall` | String(JSON) | 票号 → 隔间号 |
+| `user:{name}:ticket` | String | 用户当前票号，TTL 24h |
+| `user:{name}:timeout_flag` | String | 超时提醒标记，5 分钟过期 |
+| `feedback` | String(JSON) | 报修/清理工单 |
+| `ticket_counter` | String(JSON) | 票号自增计数 |
+
+## 业务规则
+
+- **取号**：有空闲隔间直接分配 `reserved`；没有则入队，`position` 为当前队列长度。
+- **扫码**：票号与隔间必须匹配，否则 400 拦截；未取票扫空闲隔间会现场建票。
+- **超时**：`reserved` 超过 180 秒未扫码，仿真器回收隔间、清空映射，用户下次查询得到 `expired`。
+- **退房**：`occupied` 结算后恢复 `idle`；报修/清理中的隔间保持原状态，等管理员处理。
+- **有效数据**：本次时长 ≥ 120 秒，或期间报修/报清理过，`is_valid=true`。
+- **仿真器**：真实用户占用的隔间不会被假人抢占；仿真器运行时，真实用户报的故障/清理会在 30 秒后被自动修复（演示参数）。
+
+## 训练数据（`shower_logs.csv`）
+
+```powershell
+python data_generator.py
+```
+
+生成器按天做事件驱动仿真：15 个隔间真实占用、到达按 24 小时问卷权重（泊松）、FIFO 排队、队满离场（balking）。因此 `queue_length_at_start`、`idle_stalls_at_start`、`wait_seconds` 三列有真实变化，`wait_seconds` 可以直接作为等待预测标签。
+
+默认产出：7 天、约 1500–1600 条、每天约 240 人到达；高峰 18:00–21:00，约 42% 的人排过队，等待 p90 约 8–9 分钟；故障样本约 3%，无效样本约 3%。**脚本会覆盖同名文件**，需要保留旧数据请先备份。
+
+字段（18 列，顺序固定）：
+
+| 列 | 含义 | 用途 |
+| :--- | :--- | :--- |
+| `id` | 记录序号 | 主键 |
+| `stall_id` | 隔间号 F01–F15，由仿真真实分配，同一隔间不会时间重叠 | 分组/可视化 |
+| `user_id` | 脱敏用户号（约 400 人池，可重复） | 用户维度分析 |
+| `gender` | 固定 `F` | 无区分度，可忽略 |
+| `start_time` / `end_time` | 实际开始/结束时间（开始时间已包含排队等待） | 时序切分 |
+| `duration_seconds` | 洗浴时长 | 异常检测特征；**不要**用于预测本次等待 |
+| `water_usage` | 本次用水量（升） | 异常检测特征（单位时间用水） |
+| `hour_of_day` / `day_of_week` / `is_weekend` | 到达时段特征 | 等待预测特征 |
+| `queue_length_at_start` | 到达时排队人数 | 等待预测核心特征 |
+| `idle_stalls_at_start` | 到达时空闲隔间数 | 等待预测核心特征 |
+| `wait_seconds` | 排队等待秒数 | **等待预测标签** |
+| `water_temp` | 本次水温 | 异常检测特征 |
+| `is_valid` | 时长 ≥120 秒且非提前离开为 `t` | 数据清洗 |
+| `is_fault` / `fault_type` | 是否故障 / 故障类型（水温异常、门锁损坏、花洒堵塞、水压不足） | 异常检测标签（可做弱监督） |
+
+建模建议：
+
+- **等待预测（LightGBM）**：特征只用到达时刻可知的列（`hour_of_day`、`day_of_week`、`is_weekend`、`queue_length_at_start`、`idle_stalls_at_start`），标签 `wait_seconds`。不要把 `duration_seconds`、`water_usage`、`water_temp` 喂进去，属于标签泄漏。
+- **异常检测（Isolation Forest）**：用 `duration_seconds`、`water_usage`、`water_temp`，或派生“单位时间用水量 = water_usage / (duration_seconds/60)”。水温异常表现为温度越界 + 时长短；花洒堵塞/水压不足表现为单位时间用水 1–2.5 L/min（正常 4–8）。
+- **切分**：按 `start_time` 前 5 天训练、后 2 天测试，不要随机打乱。
+- **说明**：队满离场的人没有进 CSV（没有可用等待标签），这是有意为之；若要覆盖“所有到达”，需要单独记录并把等待当作截断值处理。
+
+## 测试
+
+`test_api_full.py` 覆盖 90 条用例：基础接口、认证与权限、取号-扫码-退房、排队/取消/越权、仿真与 WebSocket、报修与后台、并发安全。
+
+```powershell
+# 终端 1：起一个独立实例，避免影响正在联调的服务
+python -m uvicorn main:app --port 8011
+
+# 终端 2
+python test_api_full.py http://127.0.0.1:8011
+```
+
+最近一次结果：78 通过 / 11 失败 / 1 建议，失败项都对应「已知限制」里的并发、提权、越权等演示外问题。结果明细见 `test_results.json`。
+
+## 已知限制
+
+| 问题 | 影响 | 规避 |
+| :--- | :--- | :--- |
+| 取号/扫码是“读-改-写”，无锁 | 高并发下可能重复分配、票与隔间对不上 | 演示用 2–3 台设备，前端按钮防抖；根治需 Redis 事务/Lua |
+| 注册接口接受 `role` | 可自封管理员 | 演示不暴露注册入口，管理员账号预先写入 |
+| JWT 无 `exp`、密钥硬编码 | token 永久有效 | 演示环境可接受，上线前必须改 |
+| 3 分钟超时逻辑在仿真器里 | `/sim/stop` 后预约不再自动回收 | 演示保持仿真器运行 |
+| `/sim/start` 响应里 `running` 可能先返回 false | 以随后 `/sim/status` 为准 | 只在开场 start 一次，不要 stop 后立刻 start |
+| 未配置 CORS | 前端跨端口直连会被浏览器拦截 | 前端 dev server 配 proxy，或同源部署 |
+| `cancel` / `fault-done` / `cleaning-done` 用 query 参数 | 发 JSON 会 422 | 按本文档传参 |
+
+## 常见问题
+
+- **`/health` 里 redis 是 error**：Memurai/Redis 没启动，或不在 6379。
+- **8000 被占用**：换 `--port 8011`，前端 baseURL 同步改。
+- **取号返回 401**：没带 `Authorization`，或 token 不是本服务签发。
+- **扫码返回 400“系统为您分配的是 Fxx”**：扫错门，按提示去对应隔间。
+- **退房返回 400“您当前没有正在使用的隔间”**：票已被取消或已退过。
+- **隔间一直是红色**：报修导致的需管理员 `fault-done`；其他异常直接 `/sim/reset`。

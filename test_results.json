@@ -1,0 +1,542 @@
+[
+  {
+    "section": "0. 登录与环境准备",
+    "name": "管理员账号可登录（README: admin/admin123）",
+    "status": "PASS",
+    "detail": "使用预置账号"
+  },
+  {
+    "section": "0. 登录与环境准备",
+    "name": "普通用户账号可登录（README: user/user123）",
+    "status": "PASS",
+    "detail": "使用预置账号"
+  },
+  {
+    "section": "0. 登录与环境准备",
+    "name": "POST /sim/reset 重置成功",
+    "status": "PASS",
+    "detail": "200 {'message': '系统已重置'}"
+  },
+  {
+    "section": "1. 基础接口",
+    "name": "GET / 返回服务信息",
+    "status": "PASS",
+    "detail": "200"
+  },
+  {
+    "section": "1. 基础接口",
+    "name": "GET /health Redis 正常",
+    "status": "PASS",
+    "detail": "{'status': 'ok', 'redis': 'ok', 'time': '2026-12-03T17:51:11.945999', 'version': '4.0.0'}"
+  },
+  {
+    "section": "1. 基础接口",
+    "name": "GET /docs Swagger 文档可访问",
+    "status": "PASS",
+    "detail": "200"
+  },
+  {
+    "section": "1. 基础接口",
+    "name": "重置后 15 个隔间全部空闲",
+    "status": "PASS",
+    "detail": "idle=15 occ=0 queue=0"
+  },
+  {
+    "section": "1. 基础接口",
+    "name": "GET /stalls 返回 15 条且字段完整",
+    "status": "PASS",
+    "detail": "15"
+  },
+  {
+    "section": "1. 基础接口",
+    "name": "GET /stalls?status=idle 过滤正确",
+    "status": "PASS",
+    "detail": "15"
+  },
+  {
+    "section": "1. 基础接口",
+    "name": "GET /stalls?stall_id=F01 精确查询",
+    "status": "PASS",
+    "detail": "200"
+  },
+  {
+    "section": "1. 基础接口",
+    "name": "GET /stalls 不存在的隔间返回 404",
+    "status": "PASS",
+    "detail": "404"
+  },
+  {
+    "section": "1. 基础接口",
+    "name": "GET /predict 空载等待为 0 且 low",
+    "status": "PASS",
+    "detail": "{'queue_length': 0, 'idle_stalls': 15, 'avg_duration_used': 1130, 'wait_seconds': 0, 'wait_minutes': 0.0, 'level': 'low', 'current_hour': 17}"
+  },
+  {
+    "section": "1. 基础接口",
+    "name": "GET /recommend 空闲充足返回 good",
+    "status": "PASS",
+    "detail": "{'level': 'good', 'suggestion': '现在空闲隔间充足，建议立即前往', 'idle_stalls': 15, 'queue_length': 0}"
+  },
+  {
+    "section": "2. 认证与权限",
+    "name": "注册新用户成功",
+    "status": "PASS",
+    "detail": "{'message': '注册成功'}"
+  },
+  {
+    "section": "2. 认证与权限",
+    "name": "重复注册返回 400",
+    "status": "PASS",
+    "detail": "{'detail': '用户名已存在'}"
+  },
+  {
+    "section": "2. 认证与权限",
+    "name": "注册缺字段返回 422",
+    "status": "PASS",
+    "detail": "422"
+  },
+  {
+    "section": "2. 认证与权限",
+    "name": "错误密码登录返回 400",
+    "status": "PASS",
+    "detail": "{'detail': '账号或密码错误'}"
+  },
+  {
+    "section": "2. 认证与权限",
+    "name": "不存在账号登录返回 400",
+    "status": "PASS",
+    "detail": "{'detail': '账号或密码错误'}"
+  },
+  {
+    "section": "2. 认证与权限",
+    "name": "未登录取号返回 401",
+    "status": "PASS",
+    "detail": "401"
+  },
+  {
+    "section": "2. 认证与权限",
+    "name": "伪造 token 返回 401",
+    "status": "PASS",
+    "detail": "401"
+  },
+  {
+    "section": "2. 认证与权限",
+    "name": "普通用户访问管理接口返回 403",
+    "status": "PASS",
+    "detail": "403"
+  },
+  {
+    "section": "2. 认证与权限",
+    "name": "未登录访问管理接口被拒绝",
+    "status": "PASS",
+    "detail": "403（语义上应为 401，实际 403，属不规范但不可绕过）"
+  },
+  {
+    "section": "2. 认证与权限",
+    "name": "注册接口不应允许自选 admin 角色（提权）",
+    "status": "FAIL",
+    "detail": "register=test_esc_1796291472 后访问 /admin/pending 得到 200（实际已获得管理员权限）"
+  },
+  {
+    "section": "2. 认证与权限",
+    "name": "JWT 含过期时间 exp",
+    "status": "FAIL",
+    "detail": "payload={'sub': 'user', 'role': 'user'}"
+  },
+  {
+    "section": "3. 取号-扫码-退房主流程",
+    "name": "有闲置隔间时取号直接分配隔间",
+    "status": "PASS",
+    "detail": "{'ticket_id': 'F0001', 'position': 0, 'estimated_wait': 0, 'stall_id': 'F01'}"
+  },
+  {
+    "section": "3. 取号-扫码-退房主流程",
+    "name": "取号后 stats 显示 reserved=1",
+    "status": "PASS",
+    "detail": "{'total_stalls': 15, 'idle_stalls': 14, 'reserved_stalls': 1, 'occupied_stalls': 0, 'cleaning_stalls': 0, 'fault_stalls': 0, 'queue_length': 0, 'usage_rate': 0.07}"
+  },
+  {
+    "section": "3. 取号-扫码-退房主流程",
+    "name": "my_ticket 返回 calling + 隔间号",
+    "status": "PASS",
+    "detail": "{'status': 'calling', 'ticket_id': 'F0001', 'stall_id': 'F01', 'message': '📢 叫号啦！请前往 F01 号隔间'}"
+  },
+  {
+    "section": "3. 取号-扫码-退房主流程",
+    "name": "重复取号被拒绝（400）",
+    "status": "PASS",
+    "detail": "{'detail': '您已有一个有效票号，请勿重复取号！'}"
+  },
+  {
+    "section": "3. 取号-扫码-退房主流程",
+    "name": "扫错隔间被拒绝并提示正确隔间",
+    "status": "PASS",
+    "detail": "{'detail': '警告：系统为您分配的是 F01，请离开并前往对应隔间！'}"
+  },
+  {
+    "section": "3. 取号-扫码-退房主流程",
+    "name": "扫正确隔间核销成功",
+    "status": "PASS",
+    "detail": "{'message': '扫码成功！检测到您已按时进入，开始计费。', 'status': 'success'}"
+  },
+  {
+    "section": "3. 取号-扫码-退房主流程",
+    "name": "核销后隔间变为 occupied 且记录 start_time",
+    "status": "PASS",
+    "detail": "{'status': 'occupied', 'is_simulated': False, 'start_time': 1796291472.1252255}"
+  },
+  {
+    "section": "3. 取号-扫码-退房主流程",
+    "name": "使用中 my_ticket 状态应为 using/occupied",
+    "status": "PASS",
+    "detail": "实际 status=using"
+  },
+  {
+    "section": "3. 取号-扫码-退房主流程",
+    "name": "退房成功并返回时长/有效性",
+    "status": "PASS",
+    "detail": "{'message': '退房成功！', 'stall_id': 'F01', 'used_time_seconds': 200, 'is_valid': True}"
+  },
+  {
+    "section": "3. 取号-扫码-退房主流程",
+    "name": "退房后隔间恢复 idle",
+    "status": "PASS",
+    "detail": "idle"
+  },
+  {
+    "section": "3. 取号-扫码-退房主流程",
+    "name": "无票退房返回 400",
+    "status": "PASS",
+    "detail": "{'detail': '您当前没有正在使用的隔间'}"
+  },
+  {
+    "section": "3. 取号-扫码-退房主流程",
+    "name": "退房后 my_ticket 为 no_ticket",
+    "status": "PASS",
+    "detail": "{'status': 'no_ticket', 'message': '您当前没有取号排队'}"
+  },
+  {
+    "section": "3. 取号-扫码-退房主流程",
+    "name": "未取票扫码空闲隔间，自动分配并占用",
+    "status": "PASS",
+    "detail": "{'message': '欢迎线下用户，已为您开启 F03 隔间', 'status': 'success'}"
+  },
+  {
+    "section": "3. 取号-扫码-退房主流程",
+    "name": "扫不存在的隔间返回 404",
+    "status": "PASS",
+    "detail": "404"
+  },
+  {
+    "section": "3. 取号-扫码-退房主流程",
+    "name": "无票扫已被占用的隔间被拒绝",
+    "status": "PASS",
+    "detail": "{'detail': '警告：F03 已被占用或预约，请勿强行进入！'}"
+  },
+  {
+    "section": "3. 取号-扫码-退房主流程",
+    "name": "线下扫码用户可正常退房",
+    "status": "PASS",
+    "detail": "{'message': '退房成功！', 'stall_id': 'F03', 'used_time_seconds': 0, 'is_valid': False}"
+  },
+  {
+    "section": "4. 排队与取消",
+    "name": "trigger-peak 后 15 占用 + 6 人排队",
+    "status": "PASS",
+    "detail": "{'total_stalls': 15, 'idle_stalls': 0, 'reserved_stalls': 0, 'occupied_stalls': 15, 'cleaning_stalls': 0, 'fault_stalls': 0, 'queue_length': 6, 'usage_rate': 1.0}"
+  },
+  {
+    "section": "4. 排队与取消",
+    "name": "满员时取号进入队列 position=7",
+    "status": "PASS",
+    "detail": "{'ticket_id': 'F0001', 'position': 7, 'estimated_wait': 7910, 'stall_id': None}"
+  },
+  {
+    "section": "4. 排队与取消",
+    "name": "排队中 my_ticket 返回 queuing + 名次",
+    "status": "PASS",
+    "detail": "{'status': 'queuing', 'ticket_id': 'F0001', 'position': 7, 'message': '您正在排队中，前面还有 6 人'}"
+  },
+  {
+    "section": "4. 排队与取消",
+    "name": "取消排队成功并释放票号",
+    "status": "PASS",
+    "detail": "{'message': '已取消排队', 'ticket_id': 'F0001'}"
+  },
+  {
+    "section": "4. 排队与取消",
+    "name": "取消后队列长度回到 6",
+    "status": "PASS",
+    "detail": "6"
+  },
+  {
+    "section": "4. 排队与取消",
+    "name": "取消不存在的票返回 404",
+    "status": "PASS",
+    "detail": "404"
+  },
+  {
+    "section": "4. 排队与取消",
+    "name": "cancel 支持 JSON body 传 ticket_id（联调友好性）",
+    "status": "WARN",
+    "detail": "实际返回 422（接口只接受 query 参数）"
+  },
+  {
+    "section": "4. 排队与取消",
+    "name": "前置条件：用户处于排队中",
+    "status": "PASS",
+    "detail": "{'status': 'queuing', 'ticket_id': 'F0002', 'position': 7, 'message': '您正在排队中，前面还有 6 人'}"
+  },
+  {
+    "section": "4. 排队与取消",
+    "name": "排队中的票扫空闲隔间应被拒绝（应先叫号）",
+    "status": "FAIL",
+    "detail": "实际扫码 200，随后退房 400：隔间被占用但票未绑定，无法退房"
+  },
+  {
+    "section": "4. 排队与取消",
+    "name": "他人票号不可被越权取消",
+    "status": "FAIL",
+    "detail": "用户 B 用 A 的票号取消，实际返回 200（越权成功）"
+  },
+  {
+    "section": "5. 仿真器：WebSocket / 自动补位 / 预约超时",
+    "name": "POST /sim/start 启动仿真",
+    "status": "FAIL",
+    "detail": "{'message': '仿真器已启动', 'status': {'running': False, 'total_arrivals': 2, 'total_completed': 1}}"
+  },
+  {
+    "section": "5. 仿真器：WebSocket / 自动补位 / 预约超时",
+    "name": "GET /sim/status 返回运行中",
+    "status": "PASS",
+    "detail": "{'running': True, 'total_arrivals': 4, 'total_completed': 1}"
+  },
+  {
+    "section": "5. 仿真器：WebSocket / 自动补位 / 预约超时",
+    "name": "WebSocket 收到 stalls_update 推送（15 条）",
+    "status": "PASS",
+    "detail": "type=stalls_update n=15"
+  },
+  {
+    "section": "5. 仿真器：WebSocket / 自动补位 / 预约超时",
+    "name": "仿真器自动把空闲隔间分配给队首真实用户",
+    "status": "PASS",
+    "detail": "F07 status=reserved, ticket_map={'F0001': 'F07'}"
+  },
+  {
+    "section": "5. 仿真器：WebSocket / 自动补位 / 预约超时",
+    "name": "补位后 my_ticket 显示叫号",
+    "status": "PASS",
+    "detail": "{'status': 'calling', 'ticket_id': 'F0001', 'stall_id': 'F07', 'message': '📢 叫号啦！请前往 F07 号隔间'}"
+  },
+  {
+    "section": "5. 仿真器：WebSocket / 自动补位 / 预约超时",
+    "name": "预订超过 180s 未扫码，隔间被回收",
+    "status": "PASS",
+    "detail": "idle"
+  },
+  {
+    "section": "5. 仿真器：WebSocket / 自动补位 / 预约超时",
+    "name": "超时后票号映射被清理",
+    "status": "PASS",
+    "detail": "{}"
+  },
+  {
+    "section": "5. 仿真器：WebSocket / 自动补位 / 预约超时",
+    "name": "超时用户首次查询返回 expired 提示",
+    "status": "PASS",
+    "detail": "{'status': 'expired', 'message': '超时未核销！您的票已作废，请重新取号排队。'}"
+  },
+  {
+    "section": "5. 仿真器：WebSocket / 自动补位 / 预约超时",
+    "name": "过期提示只弹一次，再次查询为 no_ticket",
+    "status": "PASS",
+    "detail": "{'status': 'no_ticket', 'message': '您当前没有取号排队'}"
+  },
+  {
+    "section": "5. 仿真器：WebSocket / 自动补位 / 预约超时",
+    "name": "仿真器统计在运行中累积",
+    "status": "PASS",
+    "detail": "{'running': True, 'total_arrivals': 4, 'total_completed': 2}"
+  },
+  {
+    "section": "5. 仿真器：WebSocket / 自动补位 / 预约超时",
+    "name": "POST /sim/stop 停止仿真",
+    "status": "PASS",
+    "detail": "{'running': False, 'total_arrivals': 4, 'total_completed': 2}"
+  },
+  {
+    "section": "6. 报修与后台处理",
+    "name": "非法报修原因返回 400",
+    "status": "PASS",
+    "detail": "{'detail': \"reason 必须是以下之一：['水温异常', '门锁损坏', '花洒堵塞', '水压不足', '水温调节旋钮损坏', '无储物架或储物架损坏', '其他']\"}"
+  },
+  {
+    "section": "6. 报修与后台处理",
+    "name": "不存在的隔间报修返回 404",
+    "status": "PASS",
+    "detail": "404"
+  },
+  {
+    "section": "6. 报修与后台处理",
+    "name": "报修成功且隔间变 fault",
+    "status": "PASS",
+    "detail": "{'message': '报修已提交', 'stall_id': 'F05', 'reason': '水温异常'}"
+  },
+  {
+    "section": "6. 报修与后台处理",
+    "name": "后台可查询待处理报修",
+    "status": "PASS",
+    "detail": "pending=1"
+  },
+  {
+    "section": "6. 报修与后台处理",
+    "name": "报修记录的 user_id 应取自登录身份而非请求体",
+    "status": "FAIL",
+    "detail": "实际记录 user_id=spoofed_id（伪造为 spoofed_id 也被接受）"
+  },
+  {
+    "section": "6. 报修与后台处理",
+    "name": "报修记录 is_test 字段应反映真实来源",
+    "status": "FAIL",
+    "detail": "实际 is_test=True（固定写死为 True）"
+  },
+  {
+    "section": "6. 报修与后台处理",
+    "name": "管理员完成维修后隔间恢复 idle",
+    "status": "PASS",
+    "detail": "{'stall_id': 'F05', 'new_status': 'idle', 'message': '已取消维修'}"
+  },
+  {
+    "section": "6. 报修与后台处理",
+    "name": "对非 fault 隔间重复完成维修返回 400",
+    "status": "PASS",
+    "detail": "{'detail': '该隔间当前不是 fault 状态'}"
+  },
+  {
+    "section": "6. 报修与后台处理",
+    "name": "报清理成功且隔间变 cleaning",
+    "status": "PASS",
+    "detail": "{'message': '报清理已提交', 'stall_id': 'F06', 'reason': '有异味'}"
+  },
+  {
+    "section": "6. 报修与后台处理",
+    "name": "非法清理原因返回 400",
+    "status": "PASS",
+    "detail": "{'detail': \"reason 必须是以下之一：['有前人留下的垃圾', '地面严重积水', '有异味', '其他']\"}"
+  },
+  {
+    "section": "6. 报修与后台处理",
+    "name": "管理员完成清理后隔间恢复 idle",
+    "status": "PASS",
+    "detail": "{'stall_id': 'F06', 'new_status': 'idle', 'message': '已取消清理'}"
+  },
+  {
+    "section": "6. 报修与后台处理",
+    "name": "GET /admin/pending 结构正确",
+    "status": "PASS",
+    "detail": "{'fault_stalls': [], 'cleaning_stalls': [], 'pending_feedbacks': 0}"
+  },
+  {
+    "section": "6. 报修与后台处理",
+    "name": "使用中报修后仍可正常退房",
+    "status": "PASS",
+    "detail": "200 {'message': '退房成功！', 'stall_id': 'F01', 'used_time_seconds': 0, 'is_valid': True}"
+  },
+  {
+    "section": "6. 报修与后台处理",
+    "name": "一键维修：全部 15 间进入 fault",
+    "status": "PASS",
+    "detail": "action=start fault=15"
+  },
+  {
+    "section": "6. 报修与后台处理",
+    "name": "再次一键维修：全部恢复 idle",
+    "status": "PASS",
+    "detail": "action=end idle=15"
+  },
+  {
+    "section": "6. 报修与后台处理",
+    "name": "一键清理：全部 15 间进入 cleaning",
+    "status": "PASS",
+    "detail": "action=start cleaning=15"
+  },
+  {
+    "section": "6. 报修与后台处理",
+    "name": "再次一键清理：全部恢复 idle",
+    "status": "PASS",
+    "detail": "{'action': 'end', 'message': '现在已全部完成清理'}"
+  },
+  {
+    "section": "6. 报修与后台处理",
+    "name": "维护/清理状态不计入使用率",
+    "status": "PASS",
+    "detail": "{'total_stalls': 15, 'idle_stalls': 15, 'reserved_stalls': 0, 'occupied_stalls': 0, 'cleaning_stalls': 0, 'fault_stalls': 0, 'queue_length': 0, 'usage_rate': 0.0}"
+  },
+  {
+    "section": "7. 仿真控制接口",
+    "name": "trigger-peak 返回 15 占用 + 6 排队",
+    "status": "PASS",
+    "detail": "{'message': '晚高峰已触发', 'occupied': 15, 'queue_length': 6}"
+  },
+  {
+    "section": "7. 仿真控制接口",
+    "name": "trigger-peak 后使用率 100%",
+    "status": "PASS",
+    "detail": "{'total_stalls': 15, 'idle_stalls': 0, 'reserved_stalls': 0, 'occupied_stalls': 15, 'cleaning_stalls': 0, 'fault_stalls': 0, 'queue_length': 6, 'usage_rate': 1.0}"
+  },
+  {
+    "section": "7. 仿真控制接口",
+    "name": "重复 trigger-peak 不叠加队列（仍为 6）",
+    "status": "PASS",
+    "detail": "6"
+  },
+  {
+    "section": "7. 仿真控制接口",
+    "name": "停止后再次启动仿真",
+    "status": "FAIL",
+    "detail": "{'message': '仿真器已启动', 'status': {'running': False, 'total_arrivals': 4, 'total_completed': 2}}"
+  },
+  {
+    "section": "7. 仿真控制接口",
+    "name": "仿真停止状态同步",
+    "status": "PASS",
+    "detail": ""
+  },
+  {
+    "section": "8. 并发安全",
+    "name": "同一用户并发 10 次取号，只应成功 1 次",
+    "status": "FAIL",
+    "detail": "实际成功 7 次"
+  },
+  {
+    "section": "8. 并发安全",
+    "name": "20 人并发只有 15 人分到隔间",
+    "status": "FAIL",
+    "detail": "分配=20 排队=0 失败=0"
+  },
+  {
+    "section": "8. 并发安全",
+    "name": "并发分配无重复隔间",
+    "status": "FAIL",
+    "detail": "重复隔间=['F03', 'F06', 'F01', 'F05', 'F04', 'F08', 'F07', 'F02']"
+  },
+  {
+    "section": "8. 并发安全",
+    "name": "Redis 队列长度与排队响应一致",
+    "status": "PASS",
+    "detail": "queue=0 响应=0"
+  },
+  {
+    "section": "8. 并发安全",
+    "name": "occupied+reserved 不超过 15",
+    "status": "PASS",
+    "detail": "occ=0 res=9"
+  },
+  {
+    "section": "9. 环境清理",
+    "name": "清理后系统回到 15 空闲",
+    "status": "PASS",
+    "detail": "{'total_stalls': 15, 'idle_stalls': 15, 'reserved_stalls': 0, 'occupied_stalls': 0, 'cleaning_stalls': 0, 'fault_stalls': 0, 'queue_length': 0, 'usage_rate': 0.0}"
+  }
+]

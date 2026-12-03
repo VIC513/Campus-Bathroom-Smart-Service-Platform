@@ -37,6 +37,12 @@ class AuthModel(BaseModel):
     role: str = "user"
 def get_hash(pwd: str) -> str: return hashlib.sha256(pwd.encode()).hexdigest()
 
+def init_stalls() -> List[dict]:
+    return [
+        {"stall_id": f"F{i:02d}", "status": "idle", "gender": "female", "used_seconds": 0, "is_simulated": False,"water_temp":40.0}
+        for i in range(1, 16)
+    ]
+
 def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(security)):
     if not credentials: return None
     try:
@@ -122,12 +128,6 @@ class FeedbackRequest(BaseModel):
 
 # ============================================================
 # 6. Redis 数据操作工具
-# ============================================================
-def init_stalls() -> List[dict]:
-    return [
-        {"stall_id": f"F{i:02d}", "status": "idle", "gender": "female", "used_seconds": 0}
-        for i in range(1, 16)
-    ]
 
 def redis_init():
     if not r.exists("stalls"):
@@ -389,6 +389,16 @@ def get_my_ticket(user: dict = Depends(require_user)):
         }
     elif my_ticket_id in ticket_map:
         stall_id = ticket_map[my_ticket_id]
+        # 【修复】已扫码进入使用中时返回 using，避免前端一直停在“叫号”页
+        stall = find_stall(stall_id)
+        if stall and stall["status"] == "occupied":
+            return {
+                "status": "using",
+                "ticket_id": my_ticket_id,
+                "stall_id": stall_id,
+                "start_time": stall.get("start_time"),
+                "message": f"您正在使用 {stall_id} 号隔间"
+            }
         return {
             "status": "calling",
             "ticket_id": my_ticket_id,
@@ -399,8 +409,7 @@ def get_my_ticket(user: dict = Depends(require_user)):
         return {"status": "no_ticket", "message": "您的票已失效或使用完毕"}
     
 @app.get("/admin/feedback")
-    
-def admin_get_feedback(type: Optional[str] = None, status: Optional[str] = None):
+def admin_get_feedback(type: Optional[str] = None, status: Optional[str] = None, admin: dict = Depends(require_admin)): # 【补上 admin 参数】
     result = get_feedbacks()
     if type:
         result = [f for f in result if f["type"] == type]
@@ -409,7 +418,7 @@ def admin_get_feedback(type: Optional[str] = None, status: Optional[str] = None)
     return result
 
 @app.get("/admin/pending")
-def admin_pending():
+def admin_pending(admin: dict = Depends(require_admin)): # 【补上 admin 参数】
     stalls = get_stalls()
     feedbacks = get_feedbacks()
     return {
@@ -445,8 +454,9 @@ def join_queue(req: QueueRequest, user: dict = Depends(require_user)):
         ticket_map = get_ticket_map(); ticket_map[ticket_id] = stall["stall_id"]; save_ticket_map(ticket_map)
         return QueueResponse(ticket_id=ticket_id, position=0, estimated_wait=0, stall_id=stall["stall_id"])
 
+    # 找到 join_queue 里的最后一句 return
     r.rpush(QUEUE_KEY, ticket_id)
-    return QueueResponse(ticket_id=ticket_id, position=r.llen(QUEUE_KEY), estimated_wait=r.llen(QUEUE_KEY)*1080, stall_id=None)
+    return QueueResponse(ticket_id=ticket_id, position=r.llen(QUEUE_KEY), estimated_wait=r.llen(QUEUE_KEY) * SIM_CONFIG["avg_duration_seconds"], stall_id=None)
 @app.post("/queue/cancel")
 def cancel_queue(ticket_id: str, user: dict = Depends(require_user)):
     username = user.get("sub")
@@ -470,6 +480,7 @@ def cancel_queue(ticket_id: str, user: dict = Depends(require_user)):
                 if s["status"] in ["reserved", "occupied"]:
                     s["status"] = "idle"
                     s["used_seconds"] = 0
+                    s["is_simulated"] = False
                     if "assign_time" in s:
                         del s["assign_time"]
                 break
@@ -504,7 +515,7 @@ def scan_checkin(req: ScanRequest, user: dict = Depends(require_user)):
         counter = get_counter(); counter["female"] += 1
         new_ticket = f"F{counter['female']:04d}"; save_counter(counter)
         r.set(f"user:{username}:ticket", new_ticket, ex=86400)
-        update_stall(req.stall_id, status="occupied", used_seconds=0)
+        update_stall(req.stall_id, status="occupied", used_seconds=0,is_simulated=False,start_time=time.time())
         ticket_map[new_ticket] = req.stall_id; save_ticket_map(ticket_map)
         return {"message": f"欢迎线下用户，已为您开启 {req.stall_id} 隔间", "status": "success"}
     else:
@@ -514,9 +525,75 @@ def scan_checkin(req: ScanRequest, user: dict = Depends(require_user)):
             raise HTTPException(400, f"警告：系统为您分配的是 {assigned_stall}，请离开并前往对应隔间！")
             
         # 核销成功，开始使用
-        update_stall(req.stall_id, status="occupied", used_seconds=0)
+        update_stall(req.stall_id, status="occupied", used_seconds=0,is_simulated=False, start_time=time.time())
+
+        # 【新增】清空预约时间，防止被误判超时
+        stalls = get_stalls()
+        for s in stalls:
+            if s["stall_id"] == req.stall_id and "assign_time" in s:
+                del s["assign_time"]
+                break
+        save_stalls(stalls)
+
         return {"message": "扫码成功！检测到您已按时进入，开始计费。", "status": "success"}
 
+@app.post("/queue/checkout")
+def checkout_stall(user: dict = Depends(require_user)):
+    """真实用户洗浴结束，主动释放隔间，并计算时长"""
+    username = user.get("sub")
+    
+    my_ticket = r.get(f"user:{username}:ticket")
+    if not my_ticket:
+        raise HTTPException(status_code=400, detail="您当前没有正在使用的隔间")
+        
+    ticket_map = get_ticket_map()
+    stall_id = ticket_map.get(my_ticket)
+    if not stall_id:
+        r.delete(f"user:{username}:ticket")
+        raise HTTPException(status_code=400, detail="票号已失效或未绑定隔间")
+
+    stall = find_stall(stall_id)
+    # 【修复】使用中报修/报清理后隔间会变成 fault/cleaning，用户仍应能正常退房结算
+    if stall and stall["status"] in ("occupied", "fault", "cleaning"):
+        # ====================================================
+        # 【核心新增】计算洗浴时长
+        # ====================================================
+        start_time = stall.get("start_time")
+        if start_time:
+            used_time = int(time.time() - start_time)
+        else:
+            used_time = stall.get("used_seconds", 0) # 兜底：如果没有打卡时间，用仿真器累计的时间
+
+        # 【新增】判断数据是否有效
+        # 1. 检查这个用户刚才有没有对这个隔间发起过报修或报清理
+        feedbacks = get_feedbacks()
+        has_reported = any(f["stall_id"] == stall_id and f["user_id"] == user.get("sub") for f in feedbacks)
+
+        # 2. 只要报修/清理过，哪怕只洗了1秒也算有效；否则必须满 2 分钟（120秒）
+        is_valid = True if has_reported else (used_time >= 120)
+
+        print(f"【离场】用户 {username} | 时长: {used_time}秒 | 发生报修: {has_reported} | 数据有效: {is_valid}")   
+        # 1. 释放隔间：正常使用完恢复空闲；报修/清理中的保持原状态，交给管理员处理
+        if stall["status"] == "occupied":
+            update_stall(stall_id, status="idle", used_seconds=0, is_simulated=False)
+        else:
+            update_stall(stall_id, used_seconds=0, is_simulated=False)
+        
+        # 2. 清理票号和映射
+        r.delete(f"user:{username}:ticket")
+        ticket_map.pop(my_ticket)
+        save_ticket_map(ticket_map)
+        
+        # 3. 返回给前端，前端可以显示“您本次洗浴用时xx分钟”
+        return {
+            "message": "退房成功！", 
+            "stall_id": stall_id, 
+            "used_time_seconds": used_time,
+            "is_valid": is_valid  # 【新增】返还给前端
+        }
+    else:
+        r.delete(f"user:{username}:ticket")
+        raise HTTPException(status_code=400, detail="隔间状态异常，无法退房")
 @app.post("/feedback/fault")
 def submit_fault(req: FeedbackRequest, user: dict = Depends(require_user)):
     if find_stall(req.stall_id) is None:
@@ -525,7 +602,8 @@ def submit_fault(req: FeedbackRequest, user: dict = Depends(require_user)):
     if req.reason not in FAULT_REASONS:
         raise HTTPException(status_code=400, detail=f"reason 必须是以下之一：{FAULT_REASONS}")
 
-    update_stall(req.stall_id, status="fault")
+
+    update_stall(req.stall_id, status="fault", is_simulated=False, fault_time=time.time())
 
     feedbacks = get_feedbacks()
     feedbacks.append({
@@ -534,6 +612,7 @@ def submit_fault(req: FeedbackRequest, user: dict = Depends(require_user)):
         "reason": req.reason,
         "detail": req.detail,
         "user_id": req.user_id,
+        "is_test":True,
         "time": datetime.now().isoformat(),
         "status": "pending"
     })
@@ -548,7 +627,7 @@ def submit_cleaning(req: FeedbackRequest, user: dict = Depends(require_user)):
     if req.reason not in CLEANING_REASONS:
         raise HTTPException(status_code=400, detail=f"reason 必须是以下之一：{CLEANING_REASONS}")
 
-    update_stall(req.stall_id, status="cleaning")
+    update_stall(req.stall_id, status="cleaning", is_simulated=False, fault_time=time.time())
 
     feedbacks = get_feedbacks()
     feedbacks.append({
@@ -557,6 +636,7 @@ def submit_cleaning(req: FeedbackRequest, user: dict = Depends(require_user)):
         "reason": req.reason,
         "detail": req.detail,
         "user_id": req.user_id,
+        "is_test":True,
         "time": datetime.now().isoformat(),
         "status": "pending"
     })
@@ -644,19 +724,37 @@ def sim_status( admin: dict = Depends(require_admin)):
     return simulator.status()
 
 @app.post("/sim/trigger-peak")
-def trigger_peak( admin: dict = Depends(require_admin)):
+def trigger_peak(admin: dict = Depends(require_admin)):
     stalls = get_stalls()
-    occupied = 0
+    
+    # 【修改点 1】：把 15 个隔间全部填满
     for s in stalls:
-        if random.random() < 0.8:
-            s["status"] = "occupied"
-            s["used_seconds"] = 0
-            occupied += 1
-        else:
-            s["status"] = "idle"
-            s["used_seconds"] = 0
+        s["status"] = "occupied"
+        s["used_seconds"] = 0
+        s["is_simulated"] = True # 标记为假人占用
+        
+        # 【新增】强制洗掉可能残留的旧时间戳，防止 Bug
+        if "assign_time" in s: del s["assign_time"]
+        if "start_time" in s: del s["start_time"]
+        if "fault_time" in s: del s["fault_time"]
+    
     save_stalls(stalls)
-    return {"message": "晚高峰已触发", "occupied": occupied}
+    
+    # 【修改点 2】：清空现有队列，然后硬塞 6 个人进去排队
+    r.delete(QUEUE_KEY) # 清空原本可能残留的队列
+    
+    # 伪造 6 个排队票号放进去
+    # 注意：这里的票号格式要和你正常生成的一样，比如 F0001 到 F0006
+    # 为了让排队的票号不重复，我们可以随便写或者动态生成
+    dummy_tickets = [f"F_SIM_{i:03d}" for i in range(1, 7)]
+    for ticket in dummy_tickets:
+        r.rpush(QUEUE_KEY, ticket)
+    
+    return {
+        "message": "晚高峰已触发", 
+        "occupied": 15, 
+        "queue_length": 6
+    }
 
 @app.post("/sim/reset")
 def sim_reset(admin: dict = Depends(require_admin)):
