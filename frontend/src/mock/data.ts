@@ -92,7 +92,8 @@ function makeBathhouse(
     waterTemp: rand(38, 43),
     open: true,
     usageRate: Math.round(occupancy * 100),
-    turnover: +(rand(3, 9) + Math.random() * 0.6).toFixed(1),
+    // 与真实接口保持一致：按使用率 × 基准 8 次/小时稳定估算，避免刷新跳变
+    turnover: +(occupancy * 8).toFixed(1),
     stalls,
     zones: all,
   }

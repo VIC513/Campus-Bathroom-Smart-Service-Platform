@@ -172,7 +172,9 @@ function buildBathhouseFromStalls(dtos: StallDto[], stats?: StatsDto | null): Ba
     waterTemp: +(stats?.avg_water_temp ?? avgTemp).toFixed(1),
     open: true,
     usageRate: Math.round(occupancy * 100),
-    turnover: +(rand(3, 9) + Math.random() * 0.6).toFixed(1),
+    // 翻台率：后端暂无统计接口，按使用率 × 基准 8 次/小时稳定估算，
+    // 不用随机数，避免每次刷新页面数字跳变
+    turnover: +(occupancy * 8).toFixed(1),
     stalls,
     zones: groupZones(stalls),
   }

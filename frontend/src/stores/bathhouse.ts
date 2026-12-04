@@ -75,7 +75,9 @@ export const useBathhouseStore = defineStore('bathhouse', () => {
     const assigned = ticket.assignedStall ?? stallId
     const b = bathhouses.value.find((x) => x.id === bathhouseId)
     const s = b?.stalls.find((x) => x.id === assigned || x.stallId === assigned)
-    if (s) s.status = 'occupied'
+    // 后端预约后的状态是 reserved（待核销），前端保持一致；
+    // 界面三态下仍归入「使用中」，等 WS 推送/核销后再变为 occupied
+    if (s) s.status = 'reserved'
     return ticket
   }
 

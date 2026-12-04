@@ -1,226 +1,186 @@
-# 校园浴室智能调度平台 - 后端中台 (成员1)
+# 校园浴室智能调度系统
 
-本项目为纯软件架构的“数字孪生”后端，基于 FastAPI 构建，实现了从数据仿真、状态缓存、排队调度到实时推送的完整闭环。
+面向校园宿舍公共浴室的「数字孪生」调度平台。在无门磁/水流传感器的条件下，通过数据仿真引擎生成逼真的隔间状态与水温数据，打通「线上取号 → 线下扫码 → 使用计时 → 离场报告」的完整闭环，并提供 WebSocket 实时看板、排队叫号、报修工单与数据大盘。
 
-## 🚀 核心技术栈
-- **Web 框架**：FastAPI (Python 3.10+)
-- **数据存储**：Redis (高速缓存与状态持久化)
-- **实时通信**：WebSocket (状态秒级推送)
-- **仿真引擎**：基于 66 份真实问卷分布的数据仿真器
+- 后端：FastAPI + Redis + WebSocket + JWT
+- 前端：Vue 3 + TypeScript + Vite + Pinia + Vant
+- 算法侧预留：使用记录写入 Redis `usage:records`，供模型按 `is_valid` / `is_simulated` 过滤消费
 
-## 📦 核心功能模块
-1. **数据仿真器 (Simulator)**
-   - 依据问卷调研（女生均时 18.8 分钟，晚高峰 21:00-23:00），自动模拟隔间状态流转（空闲 -> 占用 -> 空闲）。
-   - 支持一键高峰、暂停/恢复。
-2. **核心 API (20+ 接口)**
-   - 用户端：查询隔间、获取建议、排队取号、取消排队、故障/清理报修。
-   - 管理端：反馈列表查询、一键统一维修/清理、单个处理。
-3. **Redis 缓存**
-   - 隔间状态、排队队列、报修反馈均落盘 Redis，服务器重启数据不丢失。
-4. **WebSocket 实时推送**
-   - 端点：`ws://127.0.0.1:8000/ws/stalls`，仿真器状态变化每 5 秒主动推送前端。
+## 一、核心业务闭环
 
-## 🛠️ 本地运行指南
-1. 启动 Redis (Memurai)
-2. 安装依赖：`pip install fastapi uvicorn redis websockets`
-3. 启动后端：`python -m uvicorn main:app --reload`
-4. 访问 Swagger 文档：`http://127.0.0.1:8000/docs`
+系统采用严格的状态机与超时核销机制：
 
-## 📊 答辩/演示流程
-1. 调 `POST /sim/start` 启动仿真，观察隔间状态实时变化。
-2. 调 `POST /queue` 模拟用户排队取号。
-3. 运行 `test_ws.py` 展示 WebSocket 数据实时推送。
-4. 调 `POST /feedback/fault` 和 `GET /admin/feedback` 展示报修处理闭环。
+1. **线上取号（reserved）**：用户取号后系统分配隔间，状态变为 `reserved`（已预约/待核销）；也可在页面上指定隔间预约。
+2. **线下扫码（occupied）**：到场扫码，后端校验票号与隔间是否匹配，匹配则变为 `occupied` 并开始计时。
+3. **超时作废（expired）**：分配后 3 分钟内未扫码，仿真器自动释放隔间、作废票号，提示重新排队。
+4. **扫码离场（idle）**：调用 `/queue/scan_checkout` 释放隔间并写入使用记录；不足 2 分钟的记录标记 `is_valid=false`，不计入统计。
+5. **仿真隔离**：仿真器只自动释放 `is_simulated=true` 的占用；真实用户由离场接口结束，超过 2 小时才兜底释放。
 
-## 👨‍💻 负责人
-- 成员1 (后端 Lead & DevOps)
+隔间状态：`idle` 空闲（绿）、`reserved` 已预约（黄）、`occupied` 使用中（红）、`cleaning` 保洁（灰）、`fault` 维修（灰）。
 
-本项目为纯软件架构的“数字孪生”后端，基于 Python FastAPI 构建。在无物理传感器硬件的限制下，通过自研的数据仿真引擎，实现了从状态生成、排队调度到实时推送的完整业务闭环。
+用户票号状态（`GET /queue/my_ticket`）：`no_ticket` 无票、`queuing` 排队中、`calling` 已叫号、`expired` 超时作废。
 
-## 📂 核心文件结构
-- `main.py`：后端核心业务 API、状态机管理、多角色权限路由。
-- `simulator.py`：数据仿真引擎，基于真实问卷的正态分布算法。
-- `test_ws.py`：WebSocket 实时推送测试客户端。
+## 二、目录结构
 
----
+```text
+.
+├─ main.py                  # 后端核心：状态机、排队调度、鉴权、WebSocket、管理接口
+├─ simulator.py             # 数据仿真引擎：状态流转、水温波动、使用记录、仿真隔离
+├─ test_ws.py               # WebSocket 推送测试客户端
+├─ start.bat / start.sh     # 一键启动脚本（默认启动前端，后端需按下方命令启动）
+├─ frontend/                # Vue 3 前端工程
+│  └─ src/
+│     ├─ api/               # HTTP 封装与接口适配（safeFetch / strictFetch）
+│     ├─ socket/            # WebSocket 订阅与断线重连
+│     ├─ stores/            # Pinia：用户会话、浴室与排队状态
+│     ├─ views/             # 10 个路由页面
+│     ├─ components/        # 隔间地图、报修弹窗、图表等
+│     └─ mock/              # 后端不可用时的读请求兜底数据
+└─ docs/                    # 交付说明与历史归档
+```
 
-## 🚀 模块一：数据仿真器引擎 (simulator.py)
-**解决痛点**：无真实门磁/水流传感器，如何产生逼真数据？
-**技术实现**：利用 `asyncio` 开启后台异步协程，每 5 秒执行一次 Tick，遍历所有隔间。
-1. **真实参数注入**（基于 66 份校内问卷统计）：
-   - 均值时长：女生平均 18.8 分钟（1130 秒）。
-   - 波动标准差：450 秒，范围限定在 5 分钟 ~ 45 分钟之间。
-   - 时段权重：根据问卷统计的 24 小时到达概率表（19:00-23:00 为绝对高峰，进入概率最大）。
-2. **状态流转逻辑**：
-   - 若隔间为 `idle`（空闲），根据当前小时权重生成随机数，命中则流转为 `occupied`（占用）。
-   - 若隔间为 `occupied`（占用），累加已用时间；当时间超过系统生成的正态分布时长，流转回 `idle`。
+## 三、后端功能模块
 
----
+### 1. 数据仿真器（simulator.py）
 
-## 🧠 模块二：核心业务 API 与状态机 (main.py)
-系统采用严格的四态机设计：`idle` (空闲) / `occupied` (占用) / `cleaning` (清理中) / `fault` (维修中)。共提供 20+ 个 RESTful 接口。
+利用 `asyncio` 后台协程每 5 秒执行一次 Tick，遍历所有隔间：
 
-### 1. 用户端 (C端) 接口
-- **查状态与预测**：`GET /stalls` (查询隔间拓扑)、`GET /predict` (根据排队人数及当前时段预测等待时长)、`GET /recommend` (给用户前往建议)。
-- **排队取号**：`POST /queue` (有空位直接分配，无空位进入队列)。
-- **一键反馈（闭环起点）**：
-  - `POST /feedback/fault` (报修)：严格校验原因（水温异常/门锁损坏等）。
-  - `POST /feedback/cleaning` (报清理)：严格校验原因（地面湿滑/有垃圾等）。
+- 基于 66 份校内问卷：女生平均洗浴 18.8 分钟（1130 秒），标准差 450 秒，范围 5～45 分钟。
+- 按 24 小时到达概率表生成占用：19:00-23:00 为绝对高峰。
+- 空闲隔间按当前时段权重转为占用；占用时长达到正态分布值后恢复空闲。
+- 每次状态变化生成水温仿真值，并通过 WebSocket 广播。
+- 仿真数据标记 `is_simulated=true`，与真实扫码用户互不干扰。
 
-### 2. 管理端 (B端) 接口
-- **工单处理**：`GET /admin/feedback` (查看用户反馈列表)、`GET /admin/pending` (查看待处理清单)。
-- **全局开关控制**：
-  - `POST /admin/maintenance-all`：一键让所有隔间进入维修，再点一次恢复空闲。
-  - `POST /admin/cleaning-all`：一键让所有隔间进入保洁，再点一次恢复空闲。
-- **单点闭环（终点）**：`POST /admin/fault-done` 和 `POST /admin/cleaning-done`，处理完成后隔间恢复 `idle`，并同步更新反馈工单状态。
+### 2. 核心 API
 
----
+**认证**
 
-## ⚡ 模块三：WebSocket 实时推送 (结合 test_ws.py)
-**解决痛点**：传统前端 HTTP 轮询导致高延迟与服务器高压。
-**技术实现**：
-- 在 FastAPI 中挂载 WebSocket 端点：`ws://127.0.0.1:8000/ws/stalls`。
-- 由 `ConnectionManager` 类统一管理所有活跃的前端连接。
-- **触发机制**：建立连接后立即下发一次全量快照；`simulator.py` 每次状态变化后广播；取号/核销/离场/报修/管理端操作等 HTTP 写操作也会主动推送，前端首页和详情页无需轮询。
-- **实测效果**：运行 `test_ws.py`，终端无需刷新，每 5 秒自动打印 `[收到] stalls_update`，证明数据实现了毫秒级主动推送。
+- `POST /auth/register`：注册（强制 `role=user`，不可伪造管理员）
+- `POST /auth/login`：登录获取 JWT，含 `iat` / `exp`（默认 72 小时，可用 `JWT_EXPIRE_HOURS` 调整）
 
----
+**用户端（需 User Token）**
 
-## 💻 快速启动与测试
-1. 启动 Memurai (本地 Redis 服务)。
-2. 终端运行：`python -m uvicorn main:app --reload`
-3. 浏览器打开 Swagger UI：`http://127.0.0.1:8000/docs`
-4. 终端运行：`python test_ws.py` (观察实时推送)。
+- `GET /stalls`：隔间快照（含 `status`、`used_seconds`、`water_temp`、`is_simulated`）
+- `GET /stats`：全楼统计（含 `queue_length`、`avg_water_temp`、`reserved_stalls`）
+- `GET /predict` / `GET /recommend`：等待预测与分流建议
+- `POST /queue`：取号；带 `stall_id` 时指定隔间并校验存在性与空闲状态
+- `GET /queue/my_ticket`：查询本人票号状态
+- `POST /queue/cancel`：取消本人票号（非本人返回 403，管理员可代取消）
+- `POST /queue/scan_checkin`：扫码核销，校验归属并消费票号
+- `POST /queue/scan_checkout`：扫码离场，返回 `duration_seconds`、`is_valid`、`avg_water_temp`
+- `POST /feedback/fault` / `POST /feedback/cleaning`：报修 / 报清理
 
-# 校园浴室智能调度系统 - 后端核心中台 (v5.0 终极闭环版)
-**负责人**：成员1 (后端 Lead & DevOps)
-**项目架构**：Python FastAPI + Redis + WebSocket + JWT (纯软件数字孪生架构)
+**管理端（需 Admin Token）**
 
-本项目为无物理硬件支撑下的“纯软件数字孪生”中台。基于用户线上取号、线下扫码的物理交互逻辑，实现了从数据仿真、状态机流转、Redis 高并发排队、JWT 权限隔离到 WebSocket 秒级推送的完整业务闭环。
+- `GET /admin/feedback` / `GET /admin/pending`：工单与待办汇总（含排队人数、平均水温）
+- `POST /admin/maintenance-all` / `POST /admin/cleaning-all`：一键全局维修 / 清理
+- `POST /admin/fault-done` / `POST /admin/cleaning-done`：单点完结工单
 
----
+**演示与仿真（需 Admin Token）**
 
-## 🚀 一、 核心业务闭环 (答辩绝对亮点)
+- `POST /sim/start` / `POST /sim/stop`：启停仿真器
+- `POST /sim/trigger-peak`：强制 15 个隔间全满并注入 6 个 `SIMQ` 演示排队号
+- `POST /sim/reset`：清空状态并重置系统
 
-系统彻底打通了“线上排队”与“线下物理隔间”的交互，引入了严格的**状态机与超时核销机制**：
-1. **线上取号 (reserved)**：用户线上取号，系统分配隔间，状态变为 `reserved`（已预约/待核销）。
-2. **线下扫码 (occupied)**：用户到达浴室扫码。后端校验票号与隔间是否匹配，匹配则变更为 `occupied`（使用中）。
-3. **超时作废 (expired)**：若分配后 3 分钟内未扫码，仿真器后台自动触发倒计时，释放隔间变回 `idle`，并作废用户票号，提示重新排队。
-4. **线下冲突拦截**：若用户拿着 F01 的票去扫 F05 的门，系统将直接拦截并报错警告，防止资源抢占。
+### 3. WebSocket 实时推送
 
----
+- 端点：`ws://127.0.0.1:8000/ws/stalls`
+- 连接建立后立即下发全量快照，格式 `{"type":"stalls_update","data":[...]}`
+- 仿真器状态变化、取号、核销、离场、报修、管理端操作均主动推送，前端无需轮询隔间状态。
 
-## 🔗 二、 前后端联调与状态字典（前端必看）
+## 四、前端功能
 
-**1. 鉴权机制**
-- 登录接口：`POST /auth/login`
-- 管理员账号由后端首次启动时自动预置，可通过环境变量 `ADMIN_USERNAME` / `ADMIN_PASSWORD` 覆盖；普通用户请先注册
-- 生产部署请设置 `JWT_SECRET`；未设置时每次启动随机生成，重启后旧 Token 自动失效
-- 前端需在 Header 中携带：`Authorization: Bearer <access_token>`
+前端共 10 个路由页面，管理与用户路由完全隔离：
 
-**2. 隔间状态字典 (Status)**
-前端页面（红绿黄大盘）需要根据以下状态渲染颜色：
-- `idle`：空闲（绿色，可扫码）
-- `reserved`：已预约，等待扫码（黄色，**不可被他人扫码占用**）
-- `occupied`：使用中（红色）
-- `cleaning` / `fault`：保洁/维修（灰色，不可用）
+| 路由 | 页面 | 主要能力 |
+| --- | --- | --- |
+| `/login` | 登录 / 注册 | 学号/手机号 + 密码、图形验证码、离线账号回退 |
+| `/` | 首页 | 单楼看板、隔间选位预约、排队取号、报修入口、内嵌数据大盘 |
+| `/bathhouse/:id` | 浴室详情 | 分区拓扑、指定隔间预约、等位预测、分流建议、报修 |
+| `/queue` | 我的排队 | 票根、前方人数、5 秒轮询叫号、到号震动、取消排队 |
+| `/scan` | 扫码使用 | 后置摄像头扫码、入场核销、计时、传感器自动离场、报修联动 |
+| `/bath-reports` | 洗澡报告 | 时长/水温统计、习惯标签、近 7 次趋势、无效样本标记 |
+| `/dashboard` | 数据大盘 | 用水高峰曲线、分区使用率、翻台率估算 |
+| `/profile` | 我的 | 账号信息、常去浴室、报告与大盘入口、退出二次确认 |
+| `/admin/login` | 管理员登录 | 独立入口，仅 `role=admin` 可进 |
+| `/admin` | 管理后台 | 工单处理、完成维修、一键维修、排队/工单/水温汇总 |
 
-**3. 用户票号状态字典**
-通过 `GET /queue/my_ticket` 获取：
-- `no_ticket`：无票（显示去取号）
-- `queuing`：排队中（显示前面还有几人）
-- `calling`：已叫号分配（显示去对应隔间扫码）
-- `expired`：超时作废（弹窗提示“超时未核销，请重新排队”）
+**关键实现**
 
-**4. 前端配置与容错（frontend/）**
-- 启动：`cd frontend && npm install && npm run dev`，默认 `http://localhost:5173`；`/api` 与 `/ws` 由 Vite 代理到 `http://localhost:8000`
-- 楼栋配置：`VITE_BATHHOUSE_ID` / `VITE_BATHHOUSE_NAME` / `VITE_BATHHOUSE_AREA`，默认 1 号楼（楼栋 id、名称集中在 `src/api/index.ts`）
-- WebSocket 地址：默认与页面同域并自动适配 `wss`；前后端分域部署时设置 `VITE_WS_URL`（支持 `ws(s)://host[/ws/stalls]` 或 `http(s)://host`）
-- 离线回退：后端不可达（连接失败或 5xx）时，登录/注册自动使用本地离线账号（密码以 SHA-256 摘要存于 localStorage，仅演示用途）；管理员入口不做离线回退
-- 会话过期：任意接口返回 401 时自动清除会话，管理员跳 `/admin/login`、普通用户跳 `/login`，并通过 `redirect` 保留原页面
+- **实时状态**：订阅 `/ws/stalls`，断线每 3 秒重连；后端未启动时静默失败，不影响页面。
+- **读写分级**：读请求网络错误/5xx 回退 mock；写操作走 `strictFetch`，失败直接报错，绝不伪造成功；4xx 业务错误原样提示。
+- **会话与权限**：JWT 存于 `bath_session`，请求拦截器统一附加；401 自动清会话并按角色跳登录页。
+- **扫码入场**：先调用 `/queue/scan_checkin` 核销，失败阻止入场；离场调用 `/queue/scan_checkout`，随时可离场。
+- **洗澡报告**：按账号存于 localStorage；后端返回 `is_valid=false` 的记录单独标红且不计入统计。
+- **离线回退**：后端不可达时登录/注册使用本地离线账号（SHA-256 摘要存储）；管理员入口不做回退。
+- **配置化**：楼栋与 WebSocket 地址通过环境变量注入，不硬编码。
 
----
+## 五、本地启动
 
-## 📚 三、 核心 API 模块清单
+前置要求：Node.js 18+、Python 3.10+、Redis / Memurai（默认 `localhost:6379`）。
 
-### 1. 认证模块
-- `POST /auth/register` : 注册账号
-- `POST /auth/login` : 登录获取 Token
+```powershell
+# 1) 确认 Redis 已监听
+netstat -ano | findstr :6379
 
-### 2. 用户操作模块 (需 User Token)
-- `POST /queue` : 排队取号（自动分配空闲隔间并设为 `reserved`）。请求体可带 `stall_id` 指定隔间；不带则按队列规则分配。重复取号返回 400。
-- `GET /queue/my_ticket` : 查询我的票号状态（含排队位次、分配隔间、超时提示）。
-- `POST /queue/cancel` : 取消排队或取消已分配隔间。
-- **`POST /queue/scan_checkin`** : **扫码核销核心接口**。前端传入扫到的 `stall_id`，后端执行：线下现场取号、进错门拦截、核销变 `occupied`，并**消费票号**（清队列占位/分配映射/个人票锁）、记录当前使用者。
-- `POST /queue/scan_checkout` : 扫码离场。**不限制最短时长**，随时可离场；后端按入场时间计算 `duration_seconds`，不足 2 分钟返回 `is_valid=false`，并写入 `usage:records` 使用记录（含 `is_simulated`）供算法端过滤。重复调用保持幂等。
+# 2) 启动后端（项目根目录）
+.\.venv\Scripts\python.exe -m uvicorn main:app --port 8000
 
-### 3. 管理员模块 (需 Admin Token)
-- `GET /admin/feedback` / `GET /admin/pending` : 查工单与待处理（均已校验管理员身份）。
-- `POST /admin/maintenance-all` / `POST /admin/cleaning-all` : 一键全局维修/清理。
-- `POST /admin/fault-done` / `POST /admin/cleaning-done` : 单个完结工单。
+# 3) 启动前端
+cd frontend
+npm install
+npm run dev
+```
 
-### 4. 演示与仿真控制 (需 Admin Token)
-- `POST /sim/start` / `POST /sim/stop` : 启停后台自动仿真器。
-- `POST /sim/trigger-peak` : 一键极端高峰：强制 15 个隔间全部 `occupied`，并注入 6 个 `SIMQ` 演示排队号（不再概率随机）。
-- `POST /sim/reset` : 清空所有状态，重置系统。
+- 后端文档：`http://127.0.0.1:8000/docs`
+- 健康检查：`http://127.0.0.1:8000/health`
+- 前端地址：`http://localhost:5173`，`/api` 与 `/ws` 由 Vite 代理到 8000
 
----
+## 六、演示流程
 
-## 💻 四、 本地启动指南
+1. `POST /sim/reset` 重置现场。
+2. 管理员登录，按需 `POST /sim/start` 或 `POST /sim/trigger-peak`。
+3. 用户登录 → 首页选空闲隔间预约（或全满时排队取号）。
+4. 扫码页扫描隔间码 → 入场核销 → 观察计时与实时水温。
+5. 点击结束使用 / 等待传感器自动离场 → 在「我的 → 洗澡报告」查看记录。
+6. 管理端查看工单、完成维修、演示一键全部维修。
+7. 运行 `python test_ws.py` 展示 WebSocket 实时推送。
 
-1. **前置要求**：安装 Memurai (Redis) 并保持后台运行。
-2. **安装依赖**：`pip install fastapi uvicorn redis pyjwt websockets`
-3. **启动后端**：`python -m uvicorn main:app --reload`
-4. **交互式文档**：浏览器打开 `http://127.0.0.1:8000/docs`。
+## 七、配置项（环境变量）
 
-**👉 测试演示核心流程**：
-1. `POST /sim/reset` 重置。
-2. 登录获取 Token。
-3. `POST /queue` 取票（拿到 F01）。
-4. `POST /queue/scan_checkin` 传入 F01，模拟线下扫码（票号随即被消费，可再次取号需先离场）。
-5. 观察 `GET /stalls` 中 F01 变成红色的 `occupied`。
-6. `POST /queue/scan_checkout` 传入 F01 模拟离场，观察 F01 恢复 `idle`；也可启动仿真器观察自动流转。
+| 变量 | 默认值 | 说明 |
+| --- | --- | --- |
+| `JWT_SECRET` | 每次启动随机生成 | 生产必须固定，否则重启后全部 Token 失效 |
+| `JWT_EXPIRE_HOURS` | `72` | Token 有效期 |
+| `ADMIN_USERNAME` / `ADMIN_PASSWORD` | 内置演示账号 | 启动时预置管理员，部署前必须覆盖 |
+| `SIM_AUTOSTART` | `false` | 是否随服务自动启动仿真器 |
+| `USAGE_RECORD_LIMIT` | `1000` | 使用记录保留条数 |
+| `VITE_BATHHOUSE_ID` / `VITE_BATHHOUSE_NAME` / `VITE_BATHHOUSE_AREA` | 1 号楼 | 前端楼栋展示配置 |
+| `VITE_WS_URL` | 同域推导 | 前后端分域部署时的 WebSocket 地址，HTTPS 页面自动使用 WSS |
 
----
+## 八、v1.5.0 修复记录
 
-## 🆕 五、v1.5.0 增量（水温 / 有效样本 / 实时叫号）
+- 水温特征统一为后端仿真值，前端首页、大盘、报告不再硬编码 41℃。
+- 取消前端「满 2 分钟才允许离场」限制，由后端返回 `is_valid` 标记无效样本。
+- 排队页改为每 5 秒轮询 `/queue/my_ticket`，移除本地模拟叫号按钮。
+- 首页排队人数改用 `/stats.queue_length`；管理端接入 `/admin/pending` 汇总。
+- 写操作严格化，失败不再回退 mock；JWT 增加 `iat` / `exp`；取消排队增加票号归属校验。
+- 仿真器仅释放仿真占用，新增 `SIM_AUTOSTART` / `USAGE_RECORD_LIMIT` 配置。
+- 前端刷新后恢复登录账号的 `user_id`，报修记录不再落到默认演示账号。
+- 预约后本地隔间状态与后端对齐为 `reserved`。
+- 翻台率改为按使用率稳定估算，刷新页面不再跳变。
 
-本轮为最终交付前的前后端联调增量，重点解决「水温数据源、离场限制、仿真隔离、极端高峰演示」四件事。
+## 九、已知遗留
 
-### 1. 接口与字段变更
+- 每日用水高峰曲线仍为前端 mock（后端暂无统计接口）。
+- 翻台率为使用率估算值，页面已标注；后端无真实统计。
+- 洗澡报告与个人中心历史存于 localStorage，后端暂无按用户查询的历史接口。
+- 清洁工单后端已有接口，前端管理端暂未接入。
+- 当前为单楼栋实例，多楼栋需后端补充楼栋维度。
+- 状态与使用记录以 Redis 为主，关系库持久化留待后续迭代。
 
-| 接口 / 字段 | 变更 |
-| --- | --- |
-| `GET /stalls` | 每个隔间新增 `water_temp`（水温仿真值，℃）与 `is_simulated`（是否仿真器产生） |
-| `GET /stats` | 新增 `avg_water_temp`（全楼平均水温） |
-| `POST /queue/scan_checkout` | 返回 `duration_seconds`、`is_valid`、`is_simulated`、`avg_water_temp`；不足 2 分钟 `is_valid=false` |
-| `GET /admin/pending` | 新增 `queue_length`、`avg_water_temp` |
-| `POST /auth/login` | Token 新增 `iat` / `exp`，响应新增 `expires_in`（秒，默认 259200，可用 `JWT_EXPIRE_HOURS` 调整） |
-| `POST /queue/cancel` | 新增票号归属校验：非本人票号返回 403，管理员可代取消 |
-| Redis `usage:records` | 使用记录（默认保留 1000 条，可用 `USAGE_RECORD_LIMIT` 调整），字段含 `is_valid` / `is_simulated` / `water_temp`，供算法端消费 |
-| `POST /sim/trigger-peak` | 强制 15 满员 + 6 个 `SIMQ` 排队号 |
+## 十、历史文档
 
-### 2. 仿真隔离
-
-- 仿真器只自动释放 `is_simulated=true` 的占用，真实扫码用户由 `/queue/scan_checkout` 结束，避免仿真器误释放真实会话。
-- 真实用户异常离场兜底：超过 2 小时仍未离场时，仿真器自动释放并写入一条 `is_simulated=false` 的记录。
-- `/sim/reset` 与 `/sim/trigger-peak` 会清理入场计时键，避免旧数据污染下一次统计。
-
-### 3. 前端功能
-
-- 扫码页取消「满 2 分钟才允许离场」的硬编码，随时可离场；报告保留 `valid` 与 `durationSeconds`，无效样本在「我的洗澡报告」中打标且不计入统计。
-- 首页、数据大盘展示后端下发的水温与 `/stats` 真实排队人数；翻台率仍为估算值（已标注）。
-- 排队页移除「模拟叫号推送」按钮，改为每 5 秒轮询 `/queue/my_ticket`，到号自动震动提醒。
-- 管理端接入 `/admin/pending`，展示当前排队、待处理工单与平均水温。
-- WebSocket 快照同步 `used_seconds` / `water_temp` / `is_simulated`，水温与计时可实时刷新。
-
-### 4. 已知问题修复
-
-- 写操作严格化：取号、预约、取消、核销、报修、维修操作失败时直接报错，不再回退 mock 伪造成功。
-- JWT 增加 `iat` / `exp`，默认 72 小时过期，可通过 `JWT_EXPIRE_HOURS` 调整；过期返回 401 提示重新登录。
-- `/queue/cancel` 增加票号归属校验，仅允许取消本人票号，管理员可代取消。
-- 新增 `SIM_AUTOSTART`（默认 false）控制仿真器随服务启动；新增 `USAGE_RECORD_LIMIT`（默认 1000）控制使用记录保留条数。
-
-### 5. 仍留后续迭代
-
-用水高峰曲线仍为前端 mock（团队决定暂缓替换）；洗澡报告与个人中心历史仍使用 localStorage（后端暂无历史查询接口）；多楼栋与数据库持久化未纳入本轮。
+- [前端交付说明 v1.5.0](docs/前端交付说明-v1.5.0.md)
+- [前端交付说明 v1.4.0](docs/前端交付说明-v1.4.0.md)
+- 更早版本与旧交付物见 `docs/archive/`
