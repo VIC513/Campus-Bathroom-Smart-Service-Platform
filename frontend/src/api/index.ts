@@ -191,6 +191,11 @@ async function fetchBuildingSnapshot(): Promise<{ dtos: StallDto[]; stats: Stats
 
 /** 由 /api/predict 生成未来 1 小时（每 5 分钟一点，共 13 点）等待曲线 */
 function buildForecast(dto: PredictDto): WaitForecast {
+  // Phase 3：全部隔间不可服务（active 模式 C 状态）时不伪造等待曲线，
+  // 返回空序列 + unavailable 标记，由页面展示明确的「暂不可服务」提示。
+  if (dto.unavailable) {
+    return { times: [], waitMinutes: [], lower: [], upper: [], unavailable: true }
+  }
   const times: string[] = []
   const waitMinutes: number[] = []
   const lower: number[] = []
@@ -245,6 +250,12 @@ export async function takeTicket(bathhouseId: number): Promise<QueueTicket> {
   return strictFetch(
     async () => {
       const dto = (await http.post('/queue', { user_id: currentUserId })) as QueueResultDto
+      // Phase 3：首次等待优先用后端统一预测的 wait_minutes（分钟），
+      // 缺失时才回退旧的 estimated_wait（秒）口径，保证与 /predict、票号轮询一致。
+      const waitMinutes =
+        typeof dto.wait_minutes === 'number'
+          ? Math.max(0, Math.round(dto.wait_minutes))
+          : Math.max(0, Math.round((dto.estimated_wait ?? 0) / 60))
       const ticket: QueueTicket = {
         id: dto.ticket_id,
         code: dto.ticket_id,
@@ -253,7 +264,8 @@ export async function takeTicket(bathhouseId: number): Promise<QueueTicket> {
         // position=0 且带 stall_id → 直接分配空位；否则排队
         status: dto.position === 0 && dto.stall_id ? 'calling' : 'waiting',
         ahead: Math.max(0, dto.position ?? 0),
-        waitMinutes: Math.max(0, Math.round((dto.estimated_wait ?? 0) / 60)),
+        waitMinutes,
+        unavailable: Boolean(dto.unavailable),
         createdAt: Date.now(),
         assignedStall: dto.position === 0 && dto.stall_id ? dto.stall_id : undefined,
       }
@@ -311,6 +323,14 @@ export interface MyTicketDto {
   position?: number
   stall_id?: string
   message?: string
+  /** Phase 3：剩余等待时间（分钟），由后端统一预测入口计算；不可服务时为 null */
+  wait_minutes?: number | null
+  /** 可服务状态 A/B/C */
+  service_state?: string
+  /** 是否不可服务（active 模式 C 状态） */
+  unavailable?: boolean
+  /** 实际预测层 */
+  prediction_layer?: string
 }
 
 /**

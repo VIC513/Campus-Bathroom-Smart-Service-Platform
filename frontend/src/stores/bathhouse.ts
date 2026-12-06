@@ -96,6 +96,7 @@ export const useBathhouseStore = defineStore('bathhouse', () => {
         ticket.status = 'calling'
         ticket.ahead = 0
         ticket.waitMinutes = 0
+        ticket.unavailable = false
         ticket.assignedStall = dto.stall_id
       } else if (dto.ticket_id) {
         myTickets.value.unshift({
@@ -112,10 +113,19 @@ export const useBathhouseStore = defineStore('bathhouse', () => {
       }
     } else if (dto.status === 'queuing') {
       const ahead = Math.max(0, (dto.position ?? 1) - 1)
+      // Phase 3：剩余等待优先用后端统一预测的 wait_minutes（分钟）；
+      // 仅在字段缺失时回退旧的本地估算（每人约 3 分钟），避免与 /predict 口径矛盾。
+      const unavailable = Boolean(dto.unavailable)
+      const waitMinutes = unavailable
+        ? 0
+        : typeof dto.wait_minutes === 'number'
+          ? Math.max(0, Math.round(dto.wait_minutes))
+          : ahead * 3
       if (ticket) {
         ticket.status = 'waiting'
         ticket.ahead = ahead
-        ticket.waitMinutes = ahead * 3
+        ticket.waitMinutes = waitMinutes
+        ticket.unavailable = unavailable
       } else if (dto.ticket_id) {
         myTickets.value.unshift({
           id: dto.ticket_id,
@@ -124,7 +134,8 @@ export const useBathhouseStore = defineStore('bathhouse', () => {
           bathhouseName: BATHHOUSE_NAME,
           status: 'waiting',
           ahead,
-          waitMinutes: ahead * 3,
+          waitMinutes,
+          unavailable,
           createdAt: Date.now(),
         })
       }

@@ -1,0 +1,60 @@
+{
+  "phase": "4-timing-review",
+  "generated_at": "2026-12-06",
+  "source": "results/algorithm_active_integration/{phase3_active_summary.json, logs/*.jsonl}",
+  "budget_model": {
+    "request_timeout_s": 5.0,
+    "queue_timeout_s": 5.0,
+    "max_inflight": 4,
+    "per_request_worst_default_s": 10.0,
+    "note": "请求侧上界 = 并发排队等待(queue_timeout_s) + 单次推理(request_timeout_s)；超容量压测将 request_timeout_s 覆写为 0.6s"
+  },
+  "normal_capacity": {
+    "n": 60,
+    "completed": 60,
+    "failed": 0,
+    "dropped": 0,
+    "ml_records": 60,
+    "fallback_records": 0,
+    "http_wall_ms": {"p50": 12.047, "p95": 12.623, "mean": 11.45, "max": 14.264},
+    "server_inference_ms": {"p50": 1.0, "p95": 1.9, "max": 15.7},
+    "server_ipc_ms": {"p50": 3.9, "p95": 4.4, "max": 15.8},
+    "note": "正常容量无排队，端到端≈12ms，远低于预算"
+  },
+  "overcapacity": {
+    "n": 40,
+    "completed": 40,
+    "failed": 0,
+    "http_5xx": 0,
+    "layers": {"v12_rule/degraded": 40},
+    "http_wall_ms": {"p50": 2422.215, "p95": 2432.524, "mean": 2063.701, "max": 2436.779},
+    "server_total_ms_cap_log": {"n": 80, "min": 602.9, "p50": 2417.5, "p95": 2427.7, "max": 2430.7},
+    "degrade_reason": "inference_timeout",
+    "breakdown": {
+      "queue_wait": "等待 IPC 并发槽（BoundedSemaphore max_inflight=4）——主要耗时来源",
+      "inference_wait": "单次推理超时（本次覆写 request_timeout_s=0.6s）后判定 inference_timeout -> v12_rule",
+      "observed_total": "≈0.6s(推理超时) + ≈1.8s(排队) ≈ 2.4s"
+    },
+    "within_budget": true,
+    "confidence": "受控小样本，非生产性能证据"
+  },
+  "fault_scenarios_ms": {
+    "timeout_worker": {"layer": "v12_rule", "reason": "inference_timeout", "total_min": 502.7, "total_p50": 508.1, "total_max": 510.0},
+    "proto_worker": {"layer": "v12_rule", "reason": "inference_error", "total_p50": 0.3, "total_max": 0.3},
+    "nan_worker": {"layer": "v12_rule", "reason": "invalid_model_output", "total_p50": 0.2, "total_max": 0.3},
+    "no_interpreter": {"layer": "v12_rule", "reason": "process_unavailable", "total_p50": 0.1, "total_max": 0.1},
+    "worker_crash_recovery": {"layer": "ml", "reason": null, "total_p50": 4562.9, "total_p95": 4597.2, "total_max": 4682.1}
+  },
+  "exceeding_budget_requests": {
+    "normal": 0,
+    "overcapacity": 0,
+    "crash_recovery": 0,
+    "note": "crash 恢复单次 ≈4.68s < 5.0s 请求预算；预热(prewarm)避免常态冷启动阻塞首请求"
+  },
+  "event_loop_blocking": {
+    "blocked": false,
+    "reason": "/predict 为同步端点，FastAPI 在线程池执行；推理在独立子进程，主进程不导入 ML 库；40 并发请求全部返回、无 5xx"
+  },
+  "non_prediction_business_impact": "无：预测与业务接口相互独立；G5 核心业务回归全部 PASS",
+  "conclusion": "超容量场景下有界降级、无无界等待、无事件循环阻塞、未超设计预算 -> 列为已知性能局限，不开展非必要优化"
+}

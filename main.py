@@ -125,35 +125,10 @@ def notify_stalls_update():
     asyncio.run_coroutine_threadsafe(manager.broadcast(message), _event_loop)
 
 # ============================================================
-# 3.1 影子模式接入（Phase 2A，最小范围；off 模式为空操作，绝不改变用户可见结果）
+# 3.1 预测结果回填（Phase 2A/Phase 3）
+#     用户可见预测统一入口为 `_predict_user_visible`（见下方 §3.2），
+#     此处仅保留「实际结果回填」用于标签关联（served / cancelled）。
 # ============================================================
-def _shadow_submit_predict(queue_len, idle_count, hour, mvp_wait_minutes):
-    """/predict 触发点：在同一快照下提交影子预测（非阻塞）。"""
-    if algo_shadow is None:
-        return
-    try:
-        snap = algo_shadow.build_snapshot(queue_len, idle_count, hour)
-        algo_shadow.submit_prediction(
-            snap, trigger="predict", mvp_wait_minutes=mvp_wait_minutes)
-        # 顺带把长期未回填的关联记录标记为 incomplete（不阻塞业务）
-        algo_shadow.get_predictor().sweep_stale()
-    except Exception:
-        pass  # 影子失败绝不影响 /predict 返回值
-
-
-def _shadow_submit_join(ticket_id, queue_len, idle_count, hour):
-    """/queue 取号时刻触发点：以票号为匿名关联标识提交影子预测（非阻塞）。"""
-    if algo_shadow is None:
-        return
-    try:
-        snap = algo_shadow.build_snapshot(queue_len, idle_count, hour)
-        mvp = algo_shadow.mvp_wait_minutes(queue_len, idle_count)
-        algo_shadow.submit_prediction(
-            snap, trigger="queue_join", mvp_wait_minutes=mvp, correlation_id=ticket_id)
-    except Exception:
-        pass
-
-
 def _shadow_resolve(ticket_id, outcome):
     """把实际结果回填到对应取号预测（仅取号时刻预测用于完整等待评价）。"""
     if algo_shadow is None or not ticket_id:
@@ -162,6 +137,59 @@ def _shadow_resolve(ticket_id, outcome):
         algo_shadow.resolve(ticket_id, outcome)
     except Exception:
         pass
+
+
+# ============================================================
+# 3.2 Phase 3：统一用户可见预测入口（/predict、/queue、get_my_ticket 共用）
+# ============================================================
+def count_status_map() -> dict:
+    """统计各状态隔间数（供可服务状态 A/B/C 判定，不把 free_stalls=0 等同不可服务）。"""
+    counts = {"idle": 0, "reserved": 0, "occupied": 0, "cleaning": 0, "fault": 0}
+    for s in get_stalls():
+        st = s.get("status")
+        if st in counts:
+            counts[st] += 1
+    return counts
+
+
+def _legacy_predict(queue_len, idle_count):
+    """algo_shadow 不可用时的兜底：原 MVP /predict 口径（与旧实现逐值一致）。"""
+    avg = SIM_CONFIG["avg_duration_seconds"]
+    if idle_count == 0:
+        wait_seconds = queue_len * avg
+    else:
+        wait_seconds = int(queue_len / idle_count * avg)
+    return {
+        "wait_minutes": round(wait_seconds / 60, 1),
+        "wait_seconds": int(wait_seconds),
+        "prediction_layer": "mvp_rule",
+        "prediction_status": "ok",
+        "fallback_reason": None,
+        "degraded": False,
+        "service_state": "A",
+        "serviceable": True,
+        "unavailable": False,
+        "mode": "off",
+        "model_sha256": None,
+        "algorithm_version": None,
+        "data_source": None,
+        "inference_latency_ms": None,
+    }
+
+
+def _predict_user_visible(queue_len, idle_count, hour, *, gender="F",
+                          trigger="predict", correlation_id=None, record=True):
+    """Phase 3 统一用户可见预测入口。
+
+    algo_shadow 可用时经其统一入口（off/shadow/active 语义一致）；
+    导入失败时退回原 MVP 口径，保证主业务在算法组件异常时仍可运行。
+    """
+    if algo_shadow is not None:
+        return algo_shadow.predict_user_visible(
+            queue_len, idle_count, hour, gender=gender, trigger=trigger,
+            correlation_id=correlation_id, status_counts=count_status_map(),
+            record=record)
+    return _legacy_predict(queue_len, idle_count)
 
 
 # ============================================================
@@ -194,6 +222,12 @@ class QueueResponse(BaseModel):
     position: int
     estimated_wait: int
     stall_id: Optional[str]
+    # Phase 3：用户可见首次等待时间（分钟）与预测来源，供前端统一展示
+    wait_minutes: Optional[float] = None
+    # Phase 3：可服务状态 A/B/C 与不可服务标记（active + C 时为 True）
+    service_state: Optional[str] = None
+    unavailable: bool = False
+    prediction_layer: Optional[str] = None
 
 class FeedbackRequest(BaseModel):
     stall_id: str
@@ -444,31 +478,37 @@ def predict():
     idle_count = count_by_status("idle")
     hour = datetime.now().hour
 
-    avg_duration = SIM_CONFIG["avg_duration_seconds"]
-    if idle_count == 0: 
-           wait_seconds = queue_len * avg_duration
-    else: 
-        wait_seconds = int(queue_len / idle_count * avg_duration)
+    # Phase 3：统一用户可见预测入口（off/shadow/active 一致；active 正常用 ML，故障降级）
+    priv = _predict_user_visible(queue_len, idle_count, hour, trigger="predict")
 
-    if wait_seconds < 300:
-        level = "low"
-    elif wait_seconds < 900:
-        level = "medium"
+    if priv.get("unavailable"):
+        level = "unavailable"
     else:
-        level = "high"
-
-    wait_minutes = round(wait_seconds / 60, 1)
-    # Phase 2A：在同一业务状态快照下后台生成新版算法预测（非阻塞，不改返回值）
-    _shadow_submit_predict(queue_len, idle_count, hour, wait_minutes)
+        wait_seconds = priv.get("wait_seconds")
+        if wait_seconds is None:
+            wait_seconds = int(round((priv.get("wait_minutes") or 0) * 60))
+        if wait_seconds < 300:
+            level = "low"
+        elif wait_seconds < 900:
+            level = "medium"
+        else:
+            level = "high"
 
     return {
         "queue_length": queue_len,
         "idle_stalls": idle_count,
-        "avg_duration_used": avg_duration,
-        "wait_seconds": wait_seconds,
-        "wait_minutes": wait_minutes,
+        "avg_duration_used": SIM_CONFIG["avg_duration_seconds"],
+        "wait_seconds": priv.get("wait_seconds"),
+        "wait_minutes": priv.get("wait_minutes"),
         "level": level,
-        "current_hour": hour
+        "current_hour": hour,
+        # Phase 3：预测来源可观测字段（前端与验收据此区分真实预测 / 降级 / 不可服务）
+        "service_state": priv.get("service_state"),
+        "unavailable": priv.get("unavailable"),
+        "prediction_layer": priv.get("prediction_layer"),
+        "prediction_status": priv.get("prediction_status"),
+        "fallback_reason": priv.get("fallback_reason"),
+        "mode": priv.get("mode"),
     }
 
 @app.get("/recommend")
@@ -527,11 +567,32 @@ def get_my_ticket(user: dict = Depends(require_user)):
     # 判断这个票是在排队，还是已经分配了
     if my_ticket_id in queue_list:
         position = queue_list.index(my_ticket_id) + 1
+        ahead = position - 1
+        # Phase 3：剩余等待时间经统一入口（record=False，不写日志/不登记，避免污染评价日志）。
+        # 传入 ahead（不含当前用户）避免重复计入；仅返回剩余等待，不改变排队顺序。
+        idle_count = count_by_status("idle")
+        try:
+            priv = _predict_user_visible(ahead, idle_count, datetime.now().hour,
+                                         trigger="ticket_poll", record=False)
+            wait_minutes = priv.get("wait_minutes")
+            service_state = priv.get("service_state")
+            unavailable = bool(priv.get("unavailable"))
+            layer = priv.get("prediction_layer")
+        except Exception:
+            # 读接口不因预测失败而中断（不伪装为正常预测，仅省略等待字段）
+            wait_minutes = None
+            service_state = None
+            unavailable = False
+            layer = None
         return {
             "status": "queuing",
             "ticket_id": my_ticket_id,
             "position": position,
-            "message": f"您正在排队中，前面还有 {position - 1} 人"
+            "wait_minutes": wait_minutes,
+            "service_state": service_state,
+            "unavailable": unavailable,
+            "prediction_layer": layer,
+            "message": f"您正在排队中，前面还有 {ahead} 人"
         }
     elif my_ticket_id in ticket_map:
         stall_id = ticket_map[my_ticket_id]
@@ -616,15 +677,34 @@ def join_queue(req: QueueRequest, user: dict = Depends(require_user)):
         stall["used_seconds"] = 0
         stall["assign_time"] = time.time() # 记录当前时间戳
         save_stalls(stalls)
-        
+
         ticket_map = get_ticket_map(); ticket_map[ticket_id] = stall["stall_id"]; save_ticket_map(ticket_map)
         notify_stalls_update()
-        _shadow_submit_join(ticket_id, snap_queue, snap_idle, snap_hour)
-        return QueueResponse(ticket_id=ticket_id, position=0, estimated_wait=0, stall_id=stall["stall_id"])
+        # Phase 3：取号即分配 -> 首次等待为 0；仍经统一入口登记一次（含 served 标签关联）
+        priv = _predict_user_visible(snap_queue, snap_idle, snap_hour,
+                                     trigger="queue_join", correlation_id=ticket_id)
+        return QueueResponse(ticket_id=ticket_id, position=0, estimated_wait=0,
+                             stall_id=stall["stall_id"], wait_minutes=0.0,
+                             service_state=priv.get("service_state"),
+                             unavailable=bool(priv.get("unavailable")),
+                             prediction_layer=priv.get("prediction_layer"))
 
     r.rpush(QUEUE_KEY, ticket_id)
-    _shadow_submit_join(ticket_id, snap_queue, snap_idle, snap_hour)
-    return QueueResponse(ticket_id=ticket_id, position=r.llen(QUEUE_KEY), estimated_wait=r.llen(QUEUE_KEY)*1080, stall_id=None)
+    position = r.llen(QUEUE_KEY)
+    # Phase 3：排队分支的首次等待时间经统一预测入口（不再硬编码 *1080），
+    # 传入快照为「此前已在队列的人数」(snap_queue)，避免把当前用户重复计入。
+    priv = _predict_user_visible(snap_queue, snap_idle, snap_hour,
+                                 trigger="queue_join", correlation_id=ticket_id)
+    if priv.get("unavailable"):
+        estimated_wait = 0  # 不可服务：不返回伪造的有限等待时间
+    else:
+        estimated_wait = int(round(priv.get("wait_seconds") or 0))
+    return QueueResponse(ticket_id=ticket_id, position=position,
+                         estimated_wait=estimated_wait, stall_id=None,
+                         wait_minutes=priv.get("wait_minutes"),
+                         service_state=priv.get("service_state"),
+                         unavailable=bool(priv.get("unavailable")),
+                         prediction_layer=priv.get("prediction_layer"))
 @app.post("/queue/cancel")
 def cancel_queue(ticket_id: str, user: dict = Depends(require_user)):
     username = user.get("sub")

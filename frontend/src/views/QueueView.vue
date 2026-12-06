@@ -98,8 +98,9 @@ async function onCancel(ticketId: string) {
           <span>前面还有(人)</span>
         </div>
         <div class="t-m">
-          <b>{{ active.waitMinutes }}</b>
-          <span>预计等待(分)</span>
+          <b v-if="active.unavailable">--</b>
+          <b v-else>{{ active.waitMinutes }}</b>
+          <span>{{ active.unavailable ? '暂不可服务' : '预计等待(分)' }}</span>
         </div>
         <div class="t-m">
           <b>5s</b>

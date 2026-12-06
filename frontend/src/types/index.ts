@@ -107,10 +107,25 @@ export interface PredictDto {
   queue_length: number
   idle_stalls: number
   avg_duration_used: number
-  wait_seconds: number
-  wait_minutes: number
-  level: 'low' | 'medium' | 'high'
+  /** 预测等待秒数；全部隔间不可服务时为 null（不伪造有限值） */
+  wait_seconds: number | null
+  /** 预测等待分钟数；全部隔间不可服务时为 null */
+  wait_minutes: number | null
+  /** 拥挤度；不可服务时为 "unavailable" */
+  level: 'low' | 'medium' | 'high' | 'unavailable'
   current_hour: number
+  /** 可服务状态：A 有空闲 / B 暂满但可释放 / C 全部不可服务 */
+  service_state?: 'A' | 'B' | 'C'
+  /** 是否不可服务（active 模式下 C 状态为 true） */
+  unavailable?: boolean
+  /** 实际预测层：mvp_rule / v12_rule / statistical / ml / unavailable */
+  prediction_layer?: string
+  /** 预测状态：ok / degraded / unavailable */
+  prediction_status?: string
+  /** 降级原因（正常运行时为 null） */
+  fallback_reason?: string | null
+  /** 运行模式：off / shadow / active */
+  mode?: string
 }
 
 /** GET /api/recommend */
@@ -127,6 +142,14 @@ export interface QueueResultDto {
   position: number
   estimated_wait: number
   stall_id?: string
+  /** 首次等待时间（分钟）；不可服务时为 null */
+  wait_minutes?: number | null
+  /** 可服务状态 A/B/C */
+  service_state?: string
+  /** 是否不可服务（不返回伪造的有限等待时间） */
+  unavailable?: boolean
+  /** 实际预测层 */
+  prediction_layer?: string
 }
 
 /** POST /api/feedback/fault 、/api/feedback/cleaning */
@@ -185,6 +208,8 @@ export interface QueueTicket {
   /** 前面还有多少人 */
   ahead: number
   waitMinutes: number
+  /** 是否不可服务（active 模式 C 状态）；为 true 时不展示伪造的等待分钟数 */
+  unavailable?: boolean
   createdAt: number
   /** 有空位时直接分配的隔间编码（如 "F01"）。有值表示无需排队、直接前往该隔间 */
   assignedStall?: string
@@ -207,4 +232,6 @@ export interface WaitForecast {
   lower: number[]
   /** 置信上界 */
   upper: number[]
+  /** 全部隔间不可服务：true 时序列为空，前端据此展示明确提示而非伪造曲线 */
+  unavailable?: boolean
 }

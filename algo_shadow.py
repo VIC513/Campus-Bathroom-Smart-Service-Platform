@@ -11,7 +11,14 @@
 运行模式（off / shadow / active）：
   · off     保持原 MVP 行为，**不启动**任何新版推理进程（默认）；
   · shadow  原 MVP 结果仍返回前端，新版算法在后台执行并写入结构化日志；
-  · active  预留，Phase 2A **禁止**对实际业务开启（仅解析，不改变业务路径）。
+  · active  模型正常时正式返回 ML 结果（用户可见）；故障时有界降级到 v12_rule。
+
+用户可见预测统一入口（Phase 3）：
+  · 业务侧（main.py）只经 `predict_user_visible()` 获取**用户可见等待分钟数**；
+  · 同一业务状态快照、同一时间单位（分钟 / 秒）在 /predict、/queue、get_my_ticket
+    之间保持一致，避免不同接口各自实现不一致的预测逻辑；
+  · 可服务状态 A/B/C 由 `classify_service_state()` 依据真实隔间状态判定，
+    **不把 free_stalls=0 简单等同于全部不可服务**。
 
 配置项（与既有 ALGO_ENABLED 向后兼容，避免冲突）：
   · ALGO_MODE          off / shadow / active（显式设置时优先）
@@ -46,10 +53,26 @@ logger = logging.getLogger("algo_shadow")
 
 _ROOT_DIR = os.path.dirname(os.path.abspath(__file__))
 
-# 与原 MVP `/predict` 完全一致的整数秒口径（见 algo_service._mvp_rule_wait_minutes）
+# 与原 MVP `/predict` 完全一致的整数秒口径（见 algo_service._mvp_rule_wait_minutes）。
+# 回乘 60 会产生 1129.999… 的浮点误差，这里归一化为整数秒，确保与旧版逐字节一致。
 SIM_AVG_DURATION_SECONDS = algo_service.DEFAULT_AVG_DURATION_MIN * 60.0
+if abs(SIM_AVG_DURATION_SECONDS - round(SIM_AVG_DURATION_SECONDS)) < 1e-6:
+    SIM_AVG_DURATION_SECONDS = float(round(SIM_AVG_DURATION_SECONDS))
 
 MODES = ("off", "shadow", "active")
+
+# 可服务状态分类（Phase 3 §3.4）：
+#   A：存在空闲且可服务隔间；
+#   B：暂时全部占用，但存在未来可释放的可服务容量（occupied/reserved/cleaning）；
+#   C：全部隔间不可服务（无任何可服务容量）。
+# 语义约定：idle 立即可用；occupied/reserved 使用中/待核销，会释放；
+#          cleaning 清理中，会重新可用；fault 需维修，暂不可服务。
+SERVICE_STATE_A = "A"
+SERVICE_STATE_B = "B"
+SERVICE_STATE_C = "C"
+SERVICEABLE_STATUSES = ("idle", "reserved", "occupied", "cleaning")
+UNSERVICEABLE_STATUSES = ("fault",)
+STALL_STATUSES = ("idle", "reserved", "occupied", "cleaning", "fault")
 
 
 # ============================================================
@@ -134,14 +157,53 @@ class ShadowConfig:
 # ============================================================
 # 2. 快照构造（同一业务状态快照，供原 MVP 与新版算法共用）
 # ============================================================
-def mvp_wait_minutes(queue_len: float, idle_stalls: float,
-                     avg_duration_seconds: float = SIM_AVG_DURATION_SECONDS) -> float:
-    """原 MVP `/predict` 口径（整数秒 + int() 截断 + round(sec/60,1)）。"""
+def mvp_wait_seconds(queue_len: float, idle_stalls: float,
+                     avg_duration_seconds: float = SIM_AVG_DURATION_SECONDS) -> int:
+    """原 MVP `/predict` 的整数秒口径（与 main.py 旧实现逐值一致）。"""
     if idle_stalls <= 0:
         wait_seconds = float(queue_len) * float(avg_duration_seconds)
     else:
         wait_seconds = int(float(queue_len) / float(idle_stalls) * float(avg_duration_seconds))
-    return round(wait_seconds / 60.0, 1)
+    return int(wait_seconds)
+
+
+def mvp_wait_minutes(queue_len: float, idle_stalls: float,
+                     avg_duration_seconds: float = SIM_AVG_DURATION_SECONDS) -> float:
+    """原 MVP `/predict` 口径（整数秒 + int() 截断 + round(sec/60,1)）。"""
+    return round(mvp_wait_seconds(queue_len, idle_stalls, avg_duration_seconds) / 60.0, 1)
+
+
+def count_status_map(stalls: Optional[List[dict]] = None,
+                     status_counts: Optional[Dict[str, int]] = None) -> Dict[str, int]:
+    """把隔间列表归一为 {idle, reserved, occupied, cleaning, fault} 计数。"""
+    counts = {s: 0 for s in STALL_STATUSES}
+    if status_counts:
+        for k, v in status_counts.items():
+            if k in counts:
+                counts[k] = int(v)
+        return counts
+    for s in (stalls or []):
+        st = s.get("status")
+        if st in counts:
+            counts[st] += 1
+    return counts
+
+
+def classify_service_state(status_counts: Dict[str, int]) -> str:
+    """依真实隔间状态判定可服务状态 A/B/C（Phase 3 §3.4）。
+
+    不得把 free_stalls（idle）为 0 简单等同于「全部不可服务」：
+    idle==0 但仍有 occupied/reserved/cleaning 时属于「暂时全忙、未来可释放」的 B。
+    """
+    counts = count_status_map(status_counts=status_counts)
+    idle = counts.get("idle", 0)
+    serviceable = sum(counts.get(s, 0) for s in SERVICEABLE_STATUSES)
+    if idle > 0:
+        return SERVICE_STATE_A
+    if serviceable > 0:
+        return SERVICE_STATE_B
+    return SERVICE_STATE_C
+
 
 
 def build_snapshot(queue_len: float,
@@ -186,6 +248,7 @@ class ShadowPredictor:
         self.failed = 0
         self.dropped = 0
         self.resolved = 0
+        self.unavailable = 0
         self._prewarm_state: Dict[str, Any] = {"attempted": False, "ok": None, "error": None}
 
         # 预测 -> 实际等待 的关联（仅内存，避免污染业务 Redis）
@@ -350,47 +413,68 @@ class ShadowPredictor:
                 except ValueError:
                     pass
 
-    def _run_job(self, job: Dict[str, Any]) -> None:
-        snap = job["snapshot"]
-        t0 = time.monotonic()
-        shadow_min: Optional[float] = None
-        layer: Optional[str] = None
-        status = "ok"
-        fallback_reason: Optional[str] = None
-        model_sha: Optional[str] = None
-        inf_ms: Optional[float] = None
-        ipc_ms: Optional[float] = None
-        warnings: List[str] = []
+    # ---------------- 一次有界推理（shadow 与 active 共用，失败语义一致） ----------------
+    def _predict_once(self, snap: Dict[str, Any],
+                      timeout: Optional[float] = None) -> Dict[str, Any]:
+        """执行一次有界推理，返回结构化结果。
+
+        不抛出运行期异常：输入非法 -> status="rejected"（附 input_error）；
+        运行故障 -> 适配层已降级为 v12_rule；
+        非有限 / 非法模型输出 -> 明确降级到 v12_rule（不伪装为正常预测）。
+        """
+        out: Dict[str, Any] = {
+            "wait_minutes": None, "layer": None, "status": "ok",
+            "fallback_reason": None, "model_sha256": None,
+            "inference_latency_ms": None, "ipc_latency_ms": None,
+            "warnings": [], "input_error": None,
+        }
         try:
             res = algo_service.predict_wait(
                 queue_len=snap["queue_len"], hour=snap["hour"],
                 free_stalls=snap["free_stalls"], gender=snap.get("gender", "F"),
                 is_weekend=bool(snap.get("is_weekend", False)),
-                allow_model=True, timeout=self.config.request_timeout_s)
-            shadow_min = res.get("wait_minutes")
-            layer = res.get("prediction_layer")
-            status = res.get("prediction_status") or "ok"
-            fallback_reason = res.get("fallback_reason")
-            model_sha = res.get("model_sha256")
-            inf_ms = res.get("inference_latency_ms")
-            ipc_ms = res.get("ipc_latency_ms")
-            warnings = list(res.get("warnings") or [])
+                allow_model=True,
+                timeout=self.config.request_timeout_s if timeout is None else timeout)
+            out.update(
+                wait_minutes=res.get("wait_minutes"),
+                layer=res.get("prediction_layer"),
+                status=res.get("prediction_status") or "ok",
+                fallback_reason=res.get("fallback_reason"),
+                model_sha256=res.get("model_sha256"),
+                inference_latency_ms=res.get("inference_latency_ms"),
+                ipc_latency_ms=res.get("ipc_latency_ms"),
+                warnings=list(res.get("warnings") or []))
         except algo_service.AlgoInputError as e:
-            status = "rejected"
-            fallback_reason = "invalid_input"
-            warnings = [str(e)]
-        except Exception as e:  # noqa: BLE001 - 兜底：适配层理论上不会抛非 AlgoInputError
-            status = "error"
-            fallback_reason = "shadow_internal_error"
-            warnings = ["%s: %s" % (type(e).__name__, e)]
+            out.update(status="rejected", fallback_reason="invalid_input",
+                       warnings=[str(e)], input_error=e)
+            return out
+        except Exception as e:  # noqa: BLE001 - 适配层理论上只抛 AlgoInputError
+            out.update(status="error", fallback_reason="internal_error",
+                       warnings=["%s: %s" % (type(e).__name__, e)])
+            return out
 
-        total_ms = round((time.monotonic() - t0) * 1000.0, 3)
-        record = {
+        wm = out["wait_minutes"]
+        if out["status"] == "ok" and (
+                isinstance(wm, bool) or not isinstance(wm, (int, float))
+                or wm != wm or wm in (float("inf"), float("-inf"))):
+            out.update(
+                wait_minutes=algo_service.v12_rule_fallback_wait(
+                    snap["queue_len"], snap["free_stalls"]),
+                layer="v12_rule", status="degraded",
+                fallback_reason="invalid_model_output",
+                warnings=list(out["warnings"]) + ["模型输出非有限/非法，已降级到 v12 规则"])
+        return out
+
+    def _build_prediction_record(self, prediction_id, correlation_id, trigger,
+                                 submitted_at, snap, mvp_min, pred,
+                                 total_ms=None, extra=None) -> Dict[str, Any]:
+        """统一预测日志 schema（shadow 与 active 共用，便于一致评价）。"""
+        rec = {
             "record_type": "prediction",
-            "prediction_id": job["prediction_id"],
-            "correlation_id": job.get("correlation_id"),
-            "snapshot_timestamp": job["submitted_at"],
-            "prediction_trigger": job["trigger"],
+            "prediction_id": prediction_id,
+            "correlation_id": correlation_id,
+            "snapshot_timestamp": submitted_at,
+            "prediction_trigger": trigger,
             "mode": self.mode,
             "data_source": self.config.data_source,
             "queue_len": snap["queue_len"],
@@ -402,25 +486,89 @@ class ShadowPredictor:
                 "load_per_stall": round(
                     float(snap["queue_len"]) / (float(snap["free_stalls"]) + 1.0), 4),
             },
-            "mvp_wait_minutes": job["mvp_wait_minutes"],
-            "shadow_wait_minutes": shadow_min,
-            "prediction_layer": layer,
-            "prediction_status": status,
+            "mvp_wait_minutes": mvp_min,
+            "shadow_wait_minutes": pred.get("wait_minutes"),
+            "prediction_layer": pred.get("layer"),
+            "prediction_status": pred.get("status"),
             "algorithm_version": algo_service.ALGO_SOURCE["algorithm_version"],
             "source_commit": algo_service.ALGO_SOURCE["commit_short"],
-            "model_sha256": model_sha,
-            "inference_latency_ms": inf_ms,
-            "ipc_latency_ms": ipc_ms,
+            "model_sha256": pred.get("model_sha256"),
+            "inference_latency_ms": pred.get("inference_latency_ms"),
+            "ipc_latency_ms": pred.get("ipc_latency_ms"),
             "total_latency_ms": total_ms,
-            "fallback_reason": fallback_reason,
-            "warnings": warnings,
+            "fallback_reason": pred.get("fallback_reason"),
+            "warnings": list(pred.get("warnings") or []),
             "ts": datetime.now().isoformat(timespec="milliseconds"),
         }
-        self._write_record(record)
-        if status in ("rejected", "error"):
+        if extra:
+            rec.update(extra)
+        return rec
+
+    def _run_job(self, job: Dict[str, Any]) -> None:
+        snap = job["snapshot"]
+        t0 = time.monotonic()
+        pred = self._predict_once(snap)
+        total_ms = round((time.monotonic() - t0) * 1000.0, 3)
+        self._write_record(self._build_prediction_record(
+            job["prediction_id"], job.get("correlation_id"), job["trigger"],
+            job["submitted_at"], snap, job["mvp_wait_minutes"], pred, total_ms))
+        if pred["status"] in ("rejected", "error"):
             self.failed += 1
         else:
             self.completed += 1
+
+    # ---------------- active 模式：同步有界推理 ----------------
+    def predict_sync(self, snapshot: Dict[str, Any], trigger: str = "predict",
+                     mvp_wait_minutes: Optional[float] = None,
+                     correlation_id: Optional[str] = None,
+                     timeout: Optional[float] = None,
+                     record: bool = True) -> Dict[str, Any]:
+        """active 模式：同步执行一次有界推理并（可选）写入预测日志。
+
+        运行在 FastAPI 同步端点的线程池内，**不阻塞事件循环**；有界超时 + 明确降级，
+        **绝不丢弃用户请求**。`record=False` 用于高频只读轮询（不写日志、不登记关联）。
+        """
+        if not self._started:
+            self.start()
+        t0 = time.monotonic()
+        pred = self._predict_once(snapshot, timeout=timeout)
+        total_ms = round((time.monotonic() - t0) * 1000.0, 3)
+        if record:
+            prediction_id = uuid.uuid4().hex[:16]
+            mvp_min = (mvp_wait_minutes if mvp_wait_minutes is not None
+                       else mvp_wait_minutes_(snapshot))
+            self.submitted += 1
+            self._write_record(self._build_prediction_record(
+                prediction_id, correlation_id, trigger,
+                datetime.now().isoformat(timespec="milliseconds"),
+                snapshot, mvp_min, pred, total_ms))
+            if pred["status"] in ("rejected", "error"):
+                self.failed += 1
+            else:
+                self.completed += 1
+            if correlation_id:
+                self._register_pending(correlation_id, prediction_id, {
+                    "trigger": trigger, "snapshot": snapshot,
+                    "mvp_wait_minutes": mvp_min})
+        return pred
+
+    def log_unavailable(self, snapshot: Dict[str, Any], service_state: str,
+                        trigger: str = "predict", correlation_id: Optional[str] = None,
+                        mvp_wait_minutes: Optional[float] = None) -> str:
+        """记录一条「全部隔间不可服务」预测（**不写伪造的有限等待时间**）。"""
+        prediction_id = uuid.uuid4().hex[:16]
+        mvp_min = (mvp_wait_minutes if mvp_wait_minutes is not None
+                   else mvp_wait_minutes_(snapshot))
+        pred = {"wait_minutes": None, "layer": "unavailable", "status": "unavailable",
+                "fallback_reason": "all_stalls_unserviceable", "model_sha256": None,
+                "inference_latency_ms": None, "ipc_latency_ms": None, "warnings": []}
+        self.submitted += 1
+        self.unavailable += 1
+        self._write_record(self._build_prediction_record(
+            prediction_id, correlation_id, trigger,
+            datetime.now().isoformat(timespec="milliseconds"),
+            snapshot, mvp_min, pred, None, extra={"service_state": service_state}))
+        return prediction_id
 
     # ---------------- 预测 -> 实际等待 关联 ----------------
     def _register_pending(self, correlation_id: str, prediction_id: str,
@@ -501,6 +649,7 @@ class ShadowPredictor:
             "failed": self.failed,
             "dropped": self.dropped,
             "resolved": self.resolved,
+            "unavailable": self.unavailable,
             "pending": pending,
             "prewarm": dict(self._prewarm_state),
             "log_path": self.config.log_path,
@@ -559,6 +708,114 @@ def resolve(correlation_id: str, outcome: str,
 
 def stats() -> Dict[str, Any]:
     return get_predictor().stats()
+
+
+# ============================================================
+# 5. 用户可见预测统一入口（Phase 3 §3.2 / §3.4）
+# ============================================================
+def _user_visible_result(*, wait_minutes, wait_seconds, mode, layer, status,
+                         fallback_reason, degraded, service_state, unavailable,
+                         model_sha256, latency_ms, data_source,
+                         algorithm_version) -> Dict[str, Any]:
+    """统一的用户可见预测返回结构（供 /predict、/queue、get_my_ticket 一致消费）。"""
+    return {
+        "wait_minutes": wait_minutes,        # 分钟；不可服务时为 None（不伪造有限值）
+        "wait_seconds": wait_seconds,        # 秒；不可服务时为 None
+        "prediction_layer": layer,           # mvp_rule / v12_rule / statistical / ml / unavailable
+        "prediction_status": status,         # ok / degraded / unavailable
+        "fallback_reason": fallback_reason,
+        "degraded": degraded,
+        "service_state": service_state,      # A / B / C
+        "serviceable": service_state != SERVICE_STATE_C,
+        "unavailable": unavailable,          # 仅 active + C 为 True
+        "mode": mode,
+        "model_sha256": model_sha256,
+        "algorithm_version": algorithm_version,
+        "data_source": data_source,
+        "inference_latency_ms": latency_ms,
+    }
+
+
+def predict_user_visible(queue_len: float, free_stalls: float, hour: int,
+                         gender: str = "F", is_weekend: Optional[bool] = None,
+                         trigger: str = "predict", correlation_id: Optional[str] = None,
+                         status_counts: Optional[Dict[str, int]] = None,
+                         record: bool = True) -> Dict[str, Any]:
+    """用户可见等待时间预测的**统一入口**（Phase 3 §3.2）。
+
+    · off    : 原 MVP 规则值（不启动 / 不调用推理进程，不写日志）；
+    · shadow : 原 MVP 规则值对用户可见，ML 仅后台对照（后台任务可有界丢弃）；
+    · active : A/B 状态返回 ML（运行故障有界降级到 v12_rule）；
+               C 状态返回**明确不可服务**，绝不返回伪造的有限等待时间。
+
+    `record=False` 用于高频只读轮询（如票号轮询），只计算用户可见值、不写日志、
+    不登记标签关联，避免污染评价日志。非法输入一律抛 algo_service.AlgoInputError
+    （不伪装为正常预测）。
+    """
+    predictor = get_predictor()
+    mode_ = predictor.mode
+    # Phase 3 §3.3：统一入口对所有模式（含 off/shadow）先做输入校验，非法输入一律抛
+    # AlgoInputError，绝不伪装为正常预测；与 active 推理路径的校验语义保持一致。
+    algo_service.validate_wait_inputs(queue_len, hour, free_stalls, gender=gender,
+                                      is_weekend=is_weekend)
+    snapshot = build_snapshot(queue_len, free_stalls, hour,
+                              is_weekend=is_weekend, gender=gender)
+    mvp_min = mvp_wait_minutes(snapshot["queue_len"], snapshot["free_stalls"])
+    mvp_sec = mvp_wait_seconds(snapshot["queue_len"], snapshot["free_stalls"])
+    if status_counts:
+        counts = count_status_map(status_counts=status_counts)
+    else:
+        counts = {s: 0 for s in STALL_STATUSES}
+        counts["idle"] = int(free_stalls)
+    service_state = classify_service_state(counts)
+    ver = algo_service.ALGO_SOURCE.get("algorithm_version")
+    src = predictor.config.data_source
+
+    # ---- off / shadow：用户可见值恒为原 MVP 口径（与 Phase 2B 完全一致）----
+    if mode_ in ("off", "shadow"):
+        if mode_ == "shadow" and record:
+            predictor.submit_prediction(
+                snapshot, trigger=trigger, mvp_wait_minutes=mvp_min,
+                correlation_id=correlation_id)
+            if trigger == "predict":
+                predictor.sweep_stale()
+        return _user_visible_result(
+            wait_minutes=mvp_min, wait_seconds=mvp_sec, mode=mode_, layer="mvp_rule",
+            status="ok", fallback_reason=None, degraded=False,
+            service_state=service_state, unavailable=False,
+            model_sha256=None, latency_ms=None,
+            data_source=src, algorithm_version=ver)
+
+    # ---- active ----
+    if service_state == SERVICE_STATE_C:
+        if record:
+            predictor.log_unavailable(snapshot, service_state, trigger=trigger,
+                                      correlation_id=correlation_id,
+                                      mvp_wait_minutes=mvp_min)
+        return _user_visible_result(
+            wait_minutes=None, wait_seconds=None, mode=mode_, layer="unavailable",
+            status="unavailable", fallback_reason="all_stalls_unserviceable",
+            degraded=False, service_state=SERVICE_STATE_C, unavailable=True,
+            model_sha256=None, latency_ms=None,
+            data_source=src, algorithm_version=ver)
+
+    pred = predictor.predict_sync(snapshot, trigger=trigger, mvp_wait_minutes=mvp_min,
+                                  correlation_id=correlation_id, record=record)
+    if pred["status"] == "rejected":
+        raise (pred.get("input_error") or algo_service.AlgoInputError("非法预测输入"))
+    wm = pred.get("wait_minutes")
+    if isinstance(wm, (int, float)) and not isinstance(wm, bool):
+        wait_sec: Optional[int] = int(round(float(wm) * 60.0))
+    else:
+        wait_sec = None
+    return _user_visible_result(
+        wait_minutes=wm, wait_seconds=wait_sec, mode=mode_, layer=pred.get("layer"),
+        status=pred.get("status"), fallback_reason=pred.get("fallback_reason"),
+        degraded=(pred.get("status") == "degraded"),
+        service_state=service_state, unavailable=False,
+        model_sha256=pred.get("model_sha256"),
+        latency_ms=pred.get("inference_latency_ms"),
+        data_source=src, algorithm_version=ver)
 
 
 if __name__ == "__main__":

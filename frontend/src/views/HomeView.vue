@@ -250,7 +250,10 @@ onMounted(async () => {
           <span class="reco-text">{{ recommendText }}</span>
         </div>
         <!-- 未来 1 小时等位预测曲线 -->
-        <ForecastChart v-if="recommended" :forecast="recommended" />
+        <ForecastChart v-if="recommended && !recommended.unavailable" :forecast="recommended" />
+        <div v-else-if="recommended && recommended.unavailable" class="reco-empty">
+          当前全部隔间不可服务，暂无等待预测，请稍后再试
+        </div>
         <div class="legend">曲线为未来 1 小时预计等待分钟数，红色虚线为 30 分钟阈值；错峰时段建议在推荐区间前往</div>
       </div>
 
@@ -557,6 +560,13 @@ onMounted(async () => {
   font-size: 13px;
   color: var(--text-main);
   line-height: 1.5;
+}
+/* 全部隔间不可服务：等位曲线位置展示明确提示（不伪造曲线） */
+.reco-empty {
+  padding: 26px 12px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-sub);
 }
 .rows {
   display: flex;

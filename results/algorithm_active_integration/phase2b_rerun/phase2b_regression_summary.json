@@ -1,0 +1,533 @@
+{
+  "phase": "2B",
+  "generated_at": "2026-12-06T18:52:14.325520",
+  "isolation": {
+    "redis_host": "127.0.0.1",
+    "redis_port": 6399,
+    "note": "独立 redis-server 实例，未使用业务 Redis(6379/DB0)"
+  },
+  "total_checks": 80,
+  "passed": 80,
+  "failed": 0,
+  "result": "PASS",
+  "gates": {
+    "S1_mvp_core": "PASS",
+    "S2_api_chain": "PASS",
+    "S3_feature_snapshot": "PASS",
+    "S4_visible_unchanged": "PASS",
+    "S5_fault_isolation": "PASS",
+    "S6_label_trace": "PASS",
+    "S7_perf_stability": "PASS",
+    "S8_api_frontend": "PASS",
+    "G2_checkout_contract": "PASS",
+    "G3_business_regress": "PASS",
+    "G4_sim_auth": "PASS",
+    "G7_frontend_build": "PASS"
+  },
+  "checks": [
+    {
+      "name": "off 服务启动成功",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "[A] 未登录访问 /queue/my_ticket -> 401",
+      "pass": true,
+      "detail": "sc=401"
+    },
+    {
+      "name": "[A] 取号成功且票号格式正确",
+      "pass": true,
+      "detail": "tid=F0001"
+    },
+    {
+      "name": "[A] 分配到隔间后 my_ticket 状态为 calling",
+      "pass": true,
+      "detail": "{'status': 'calling', 'ticket_id': 'F0001', 'stall_id': 'F01', 'message': '📢 叫号啦！请前往 F01 号隔间'}"
+    },
+    {
+      "name": "[A] 已持票重复取号被拒（400）",
+      "pass": true,
+      "detail": "sc=400"
+    },
+    {
+      "name": "[A] 扫码入场成功",
+      "pass": true,
+      "detail": "{'message': '扫码成功！检测到您已按时进入，开始计费。', 'status': 'success', 'stall_id': 'F01'}"
+    },
+    {
+      "name": "[A] 入场后隔间为 occupied 且标记为真实用户(is_simulated=False)",
+      "pass": true,
+      "detail": "{'stall_id': 'F01', 'status': 'occupied', 'gender': 'female', 'used_seconds': 0, 'water_temp': 40.8, 'is_simulated': False, 'assign_time': 1796554304.960395}"
+    },
+    {
+      "name": "[A] 入场后 my_ticket 状态为 using（新契约）",
+      "pass": true,
+      "detail": "{'status': 'using', 'stall_id': 'F01', 'message': '您正在使用 F01 号隔间'}"
+    },
+    {
+      "name": "[A] 重复入场被拒（400）",
+      "pass": true,
+      "detail": "sc=400"
+    },
+    {
+      "name": "[A] 使用中再次取号被拒（400）",
+      "pass": true,
+      "detail": "sc=400"
+    },
+    {
+      "name": "[A] 扫码离场成功",
+      "pass": true,
+      "detail": "{'message': '已结束使用，F01 已释放', 'stall_id': 'F01', 'status': 'success', 'duration_seconds': 0, 'is_valid': False, 'is_simulated': False, 'avg_water_temp': 40.8}"
+    },
+    {
+      "name": "[A] 离场后隔间释放为 idle",
+      "pass": true,
+      "detail": "{'stall_id': 'F01', 'status': 'idle', 'gender': 'female', 'used_seconds': 0, 'water_temp': 40.8, 'is_simulated': False, 'assign_time': 1796554304.960395}"
+    },
+    {
+      "name": "[A] 离场后 my_ticket 状态为 no_ticket",
+      "pass": true,
+      "detail": "{'status': 'no_ticket', 'message': '您当前没有取号排队'}"
+    },
+    {
+      "name": "[A] 离场后可再次取号",
+      "pass": true,
+      "detail": "{'ticket_id': 'F0002', 'position': 0, 'estimated_wait': 0, 'stall_id': 'F01', 'wait_minutes': 0.0, 'service_state': 'A', 'unavailable': False, 'prediction_layer': 'mvp_rule'}"
+    },
+    {
+      "name": "[A] 取消自己的票号成功",
+      "pass": true,
+      "detail": "{'message': '已取消，隔间已释放', 'ticket_id': 'F0003', 'released_stall': 'F01'}"
+    },
+    {
+      "name": "[A] 取消后 my_ticket 状态为 no_ticket",
+      "pass": true,
+      "detail": "{'status': 'no_ticket', 'message': '您当前没有取号排队'}"
+    },
+    {
+      "name": "[A] 越权取消他人票号被拒（403）",
+      "pass": true,
+      "detail": "sc=403"
+    },
+    {
+      "name": "[A] 入场不存在的隔间 -> 404",
+      "pass": true,
+      "detail": "sc=404"
+    },
+    {
+      "name": "[A] 离场非本人使用的隔间被拒（400）",
+      "pass": true,
+      "detail": "sc=400"
+    },
+    {
+      "name": "[B] 离场响应字段完整",
+      "pass": true,
+      "detail": "missing=[]"
+    },
+    {
+      "name": "[B] duration_seconds 为后端权威整数秒（>=实际等待）",
+      "pass": true,
+      "detail": "duration=1"
+    },
+    {
+      "name": "[B] 短时长 -> is_valid=False",
+      "pass": true,
+      "detail": "False"
+    },
+    {
+      "name": "[B] is_simulated 标记为 False（真实扫码）",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "[B] avg_water_temp 落在仿真水温区间 37~45",
+      "pass": true,
+      "detail": "t=41.0"
+    },
+    {
+      "name": "[B] 后端按入场时间计算时长（>=200s）",
+      "pass": true,
+      "detail": "duration=200"
+    },
+    {
+      "name": "[B] 时长>=120s -> is_valid=True",
+      "pass": true,
+      "detail": "True"
+    },
+    {
+      "name": "[B] avg_water_temp == (入场读数+当前读数)/2",
+      "pass": true,
+      "detail": "got=41.0 exp=41.0"
+    },
+    {
+      "name": "[B] 缺失入场记录时离场仍成功且标记 is_valid=False",
+      "pass": true,
+      "detail": "{'message': '已结束使用，F01 已释放', 'stall_id': 'F01', 'status': 'success', 'duration_seconds': 0, 'is_valid': False, 'is_simulated': False, 'avg_water_temp': 40.8}"
+    },
+    {
+      "name": "[B] 重复离场幂等（返回成功且不新增使用记录）",
+      "pass": true,
+      "detail": "records 5->6->6"
+    },
+    {
+      "name": "[B] 首次离场写入 1 条真实使用记录",
+      "pass": true,
+      "detail": "delta=1"
+    },
+    {
+      "name": "[B] 使用记录含 is_valid / is_simulated=False / duration_seconds",
+      "pass": true,
+      "detail": "{'stall_id': 'F01', 'user_id': 'co5_4306242', 'start_at': 1796554306.247, 'end_at': 1796554306.25, 'duration_seconds': 0, 'is_valid': False, 'is_simulated': False, 'water_temp': 40.7, 'recorded_at': '2026-12-06T18:51:46.250025'}"
+    },
+    {
+      "name": "[B] 离场不存在的隔间 -> 404",
+      "pass": true,
+      "detail": "sc=404"
+    },
+    {
+      "name": "[B] 未登录离场 -> 401",
+      "pass": true,
+      "detail": "sc=401"
+    },
+    {
+      "name": "[B] 旧接口 /queue/checkout 不存在（统一到 scan_checkout，未维护两套状态机）",
+      "pass": true,
+      "detail": "sc=404"
+    },
+    {
+      "name": "[C] 前端构建与 TypeScript 类型检查通过（vue-tsc + vite build）",
+      "pass": true,
+      "detail": "vue-tsc -b && vite build 退出码 0"
+    },
+    {
+      "name": "[C] 前端 API 路径与离场字段和后端契约一致",
+      "pass": true,
+      "detail": "{'scan_checkout': True, 'scan_checkin': True, 'my_ticket': True, 'queue': True, 'checkout_dto_fields': True, 'using_status': True}"
+    },
+    {
+      "name": "[C] 前端 CheckoutResultDto 含 duration_seconds / is_valid / avg_water_temp",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "仿真隔离测试服务启动成功",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "[D] 普通用户调用 /sim/start 被拒（403）",
+      "pass": true,
+      "detail": "sc=403"
+    },
+    {
+      "name": "[D] 普通用户调用 /sim/stop 被拒（403）",
+      "pass": true,
+      "detail": "sc=403"
+    },
+    {
+      "name": "[D] 普通用户调用 /sim/trigger-peak 被拒（403）",
+      "pass": true,
+      "detail": "sc=403"
+    },
+    {
+      "name": "[D] 普通用户调用 /sim/reset 被拒（403）",
+      "pass": true,
+      "detail": "sc=403"
+    },
+    {
+      "name": "[D] 普通用户调用 /sim/status 被拒（403）",
+      "pass": true,
+      "detail": "sc=403"
+    },
+    {
+      "name": "[D] 已用真实用户占满全部空闲隔间（构造满占用场景）",
+      "pass": true,
+      "detail": "idle_left=0"
+    },
+    {
+      "name": "[D] 满占用下排队用户进入队列（无立即分配）",
+      "pass": true,
+      "detail": "{'ticket_id': 'F0016', 'position': 1, 'estimated_wait': 0, 'stall_id': None, 'wait_minutes': 0.0, 'service_state': 'B', 'unavailable': False, 'prediction_layer': 'mvp_rule'}"
+    },
+    {
+      "name": "[D] 管理员启动仿真成功（running 置位）",
+      "pass": true,
+      "detail": "{'running': True, 'total_arrivals': 0, 'total_completed': 0}"
+    },
+    {
+      "name": "[D] 真实用户占用未被仿真覆盖（仍 occupied / is_simulated=False）",
+      "pass": true,
+      "detail": "{'stall_id': 'F01', 'status': 'occupied', 'gender': 'female', 'used_seconds': 15, 'water_temp': 40.9, 'is_simulated': False, 'assign_time': 1796554306.818827}"
+    },
+    {
+      "name": "[D] 真实用户 used_seconds 由仿真持续累计（未被 hijack 释放）",
+      "pass": true,
+      "detail": "used=15"
+    },
+    {
+      "name": "[D] 真实用户绑定未被误删（user:x:using_stall / stall:x:user 均在）",
+      "pass": true,
+      "detail": "bind=F01/real_4306815"
+    },
+    {
+      "name": "[D] 真实排队用户票号未被仿真清空（仍在队列或被合法补位分配）",
+      "pass": true,
+      "detail": "in_queue=True assigned=False"
+    },
+    {
+      "name": "[D] 仿真产生的占用标记为 is_simulated=True（幽灵用户，无真实绑定）",
+      "pass": true,
+      "detail": "ghosts=[]（概率性，窗口内可能为 0）"
+    },
+    {
+      "name": "[D] 幽灵隔间未绑定真实用户",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "[D] 使用记录区分 is_simulated（真实/仿真不混淆）",
+      "pass": true,
+      "detail": "{'total': 6, 'real': 6, 'sim': 0}"
+    },
+    {
+      "name": "[D] 高峰演示 /sim/trigger-peak 正常返回",
+      "pass": true,
+      "detail": "{'message': '晚高峰已触发', 'occupied': 15}"
+    },
+    {
+      "name": "[D] 仿真停止成功",
+      "pass": true,
+      "detail": "{'message': '仿真器已停止', 'status': {'running': False, 'total_arrivals': 0, 'total_completed': 0}}"
+    },
+    {
+      "name": "[D] 仿真重置成功",
+      "pass": true,
+      "detail": "{'message': '系统已重置'}"
+    },
+    {
+      "name": "[D] 重置后队列清空",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "[E] off 模式未启动任何推理进程（shadow 启动前）",
+      "pass": true,
+      "detail": "workers=[]"
+    },
+    {
+      "name": "shadow 服务启动成功",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "[E] off 模式 /predict 用户可见值 == 原 MVP 口径",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "[E] off 模式未产生影子日志",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "[E] shadow 模式已拉起独立推理进程（预热）",
+      "pass": true,
+      "detail": "workers=[9430]"
+    },
+    {
+      "name": "[E] shadow 用户可见 /predict 与原 MVP 完全一致",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "[E] 同一快照下生成影子预测记录",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "[E] 影子快照与 /predict 响应同源（queue/free 一致）",
+      "pass": true,
+      "detail": "rec=(0.0,15.0) resp=(0,15)"
+    },
+    {
+      "name": "[E] 影子记录 data_source=test（隔离测试来源）",
+      "pass": true,
+      "detail": "test"
+    },
+    {
+      "name": "[E] 影子选层为 ml（真实推理）",
+      "pass": true,
+      "detail": "ml"
+    },
+    {
+      "name": "[E] 取号→核销产生 served 标签且可回溯到预测",
+      "pass": true,
+      "detail": "{\"record_type\": \"outcome\", \"prediction_id\": \"089a5ac3c5f24d14\", \"correlation_id\": \"F0001\", \"outcome\": \"served\", \"label_kind\": \"full_wait\", \"prediction_trigger\": \"queue_join\", \"mvp_wait_minutes\": 0.0, \"actual_wait_seconds\": 0.002, \"actual_wait_minutes\": 0.0, \"mode\": \"shadow\", \"data_source\": \"test\", \"ts\": \"2026-12-06T18:52:04.215\"}"
+    },
+    {
+      "name": "[E] served 结果记录可回溯到对应取号预测",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "[E] v1.2.0 模型 SHA-256 与 manifest 完全一致",
+      "pass": true,
+      "detail": "{\"wait_time_model_v1.2.0.pkl\": {\"resolved\": \"wait_time_model.pkl\", \"expected\": \"dc9333891d972566a330d55c58d6b4bae70fde1b246f584ad4804af0cebcf87d\", \"actual\": \"dc9333891d972566a330d55c58d6b4bae70fde1b246f584ad4804af0cebcf87d\", \"match\": true}, \"anomaly_model_v1.2.0.pkl\": {\"resolved\": \"anomaly_model.pkl\", \"expected\": \"172ea85bea8bd752401473057d6bb9a871517f6c133a556a700f064a2de0b242\", \"actual\": \"172ea85bea8bd752401473057d6bb9a871517f6c133a556a700f064a2de0b242\", \"match\": true}}"
+    },
+    {
+      "name": "[E] 推理进程被终止后核心业务仍可用",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "[E] 终止后 /predict 仍正常返回（不回退到前端本地计时）",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "[E] 服务自恢复（推理进程重新拉起）",
+      "pass": true,
+      "detail": "workers=[9438]"
+    },
+    {
+      "name": "[F] 影子运行期就绪（ml 层可用，性能样本处于稳态）",
+      "pass": true,
+      "detail": "workers=[9438]"
+    },
+    {
+      "name": "[F] 容量内负载全部处理（无丢弃、无积压）",
+      "pass": true,
+      "detail": "preds+30 drops+0"
+    },
+    {
+      "name": "[F] off 模式 /predict 无失败",
+      "pass": true,
+      "detail": "{\"samples\": 120, \"completed\": 120, \"failed\": 0, \"failure_rate\": 0.0, \"p50_ms\": 0.373, \"p95_ms\": 0.495, \"mean_ms\": 0.401, \"max_ms\": 0.511}"
+    },
+    {
+      "name": "[F] shadow 模式 /predict 无失败",
+      "pass": true,
+      "detail": "{\"samples\": 120, \"completed\": 120, \"failed\": 0, \"failure_rate\": 0.0, \"p50_ms\": 0.419, \"p95_ms\": 0.499, \"mean_ms\": 0.428, \"max_ms\": 0.647}"
+    },
+    {
+      "name": "[F] shadow 不显著劣化 /predict（p50 增幅 < 50%）",
+      "pass": true,
+      "detail": "off_p50=0.37 shadow_p50=0.42"
+    },
+    {
+      "name": "[F] 无任务无限积压（有界队列未超上限，且负载停止后丢弃收敛、队列排空）",
+      "pass": true,
+      "detail": "queue_cap=64 bounded=True drained=True drops:19->19 preds:91->156"
+    },
+    {
+      "name": "[F] 后端关闭后无残留推理进程",
+      "pass": true,
+      "detail": "residual=[]"
+    }
+  ],
+  "metrics": {
+    "A_core_flow": {
+      "ticket": "F0001",
+      "stall": "F01",
+      "ok": true
+    },
+    "B_checkout_contract": {
+      "normal": {
+        "message": "已结束使用，F01 已释放",
+        "stall_id": "F01",
+        "status": "success",
+        "duration_seconds": 1,
+        "is_valid": false,
+        "is_simulated": false,
+        "avg_water_temp": 41.0
+      },
+      "authoritative": {
+        "message": "已结束使用，F01 已释放",
+        "stall_id": "F01",
+        "status": "success",
+        "duration_seconds": 200,
+        "is_valid": true,
+        "is_simulated": false,
+        "avg_water_temp": 41.0
+      },
+      "avg_water_temp": {
+        "checkin": 41.0,
+        "current": 41.0,
+        "avg": 41.0
+      },
+      "missing_time": {
+        "message": "已结束使用，F01 已释放",
+        "stall_id": "F01",
+        "status": "success",
+        "duration_seconds": 0,
+        "is_valid": false,
+        "is_simulated": false,
+        "avg_water_temp": 40.8
+      },
+      "duplicate": {
+        "records_before": 5,
+        "records_after_first": 6,
+        "records_after_second": 6
+      },
+      "old_interface": {
+        "path": "/queue/checkout",
+        "status": 404,
+        "kept": false
+      }
+    },
+    "C_frontend": {
+      "build_ok": true,
+      "static_contract": {
+        "scan_checkout": true,
+        "scan_checkin": true,
+        "my_ticket": true,
+        "queue": true,
+        "checkout_dto_fields": true,
+        "using_status": true
+      },
+      "manual_items": 8
+    },
+    "D_simulation_isolation": {
+      "ghost_observed": [],
+      "usage_records": {
+        "total": 6,
+        "real": 6,
+        "sim": 0
+      }
+    },
+    "F_perf_stability": {
+      "predict_off": {
+        "samples": 120,
+        "completed": 120,
+        "failed": 0,
+        "failure_rate": 0.0,
+        "p50_ms": 0.373,
+        "p95_ms": 0.495,
+        "mean_ms": 0.401,
+        "max_ms": 0.511
+      },
+      "predict_shadow": {
+        "samples": 120,
+        "completed": 120,
+        "failed": 0,
+        "failure_rate": 0.0,
+        "p50_ms": 0.419,
+        "p95_ms": 0.499,
+        "mean_ms": 0.428,
+        "max_ms": 0.647
+      },
+      "shadow_submitted_est": 175,
+      "shadow_completed": 156,
+      "shadow_ok": 156,
+      "shadow_degraded": 0,
+      "shadow_dropped": 19,
+      "drop_rate": 0.1086,
+      "fallback_reasons": {},
+      "burst_note": "突发 140 次 /predict 超过有界队列(64)处理速率，丢弃为设计内背压",
+      "residual_workers": [],
+      "requests_total": 240,
+      "requests_failed": 0
+    }
+  }
+}

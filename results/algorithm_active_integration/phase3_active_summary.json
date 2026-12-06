@@ -1,0 +1,674 @@
+{
+  "phase": "3-active",
+  "generated_at": "2026-12-06T18:51:40.669697",
+  "baseline": {
+    "branch": "test/algorithm-integration",
+    "head": "2fbd076c01e4ebe2eabaecf24d3e131561d9b884",
+    "head_short": "2fbd076",
+    "tags": [
+      "algo-phase1-verified-20261124",
+      "algo-v12-runtime-verified-20261201",
+      "algo-v12-shadow-verified-20261201",
+      "algo-v12-verified-20261201",
+      "final-delivery-shadow-verified-20261206",
+      "mvp-baseline-20261122"
+    ],
+    "status_porcelain": [
+      "M algo_shadow.py",
+      " M frontend/src/api/index.ts",
+      " M frontend/src/stores/bathhouse.ts",
+      " M frontend/src/types/index.ts",
+      " M frontend/src/views/HomeView.vue",
+      " M frontend/src/views/QueueView.vue",
+      " M main.py",
+      "?? results/algorithm_active_integration/",
+      "?? scripts/verify_phase3_active.py"
+    ]
+  },
+  "isolation": {
+    "redis_host": "127.0.0.1",
+    "redis_port": 6399,
+    "note": "独立 redis-server 实例，未使用业务 Redis(6379/DB0)"
+  },
+  "model": {
+    "wait_sha256": "dc9333891d972566a330d55c58d6b4bae70fde1b246f584ad4804af0cebcf87d",
+    "anomaly_sha256": "172ea85bea8bd752401473057d6bb9a871517f6c133a556a700f064a2de0b242",
+    "version": "v1.2.0"
+  },
+  "total_checks": 76,
+  "passed": 76,
+  "failed": 0,
+  "result": "PASS",
+  "gates": {
+    "G1": "PASS",
+    "G2": "PASS",
+    "G3": "PASS",
+    "G4": "PASS",
+    "G5": "PASS",
+    "G6": "PASS",
+    "G7": "PASS",
+    "G8": "PASS"
+  },
+  "checks": [
+    {
+      "name": "off 服务启动成功",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "shadow 服务启动成功",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "active 服务启动成功",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "[G1] off /predict 用户可见值 == 原 MVP 口径",
+      "pass": true,
+      "detail": "got=0.0"
+    },
+    {
+      "name": "[G1] off mode 标记为 off",
+      "pass": true,
+      "detail": "off"
+    },
+    {
+      "name": "[G1] off prediction_layer=mvp_rule",
+      "pass": true,
+      "detail": "mvp_rule"
+    },
+    {
+      "name": "[G1] off 未产生预测日志",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "[G1] shadow /predict 用户可见值 == 原 MVP 口径",
+      "pass": true,
+      "detail": "got=0.0"
+    },
+    {
+      "name": "[G1] shadow prediction_layer=mvp_rule（用户可见不变）",
+      "pass": true,
+      "detail": "mvp_rule"
+    },
+    {
+      "name": "[G1] shadow 后台产出 ml 对照记录（用户不可见）",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "[G1] active mode 标记为 active",
+      "pass": true,
+      "detail": "active"
+    },
+    {
+      "name": "[G1] active prediction_layer=ml（正式返回模型结果）",
+      "pass": true,
+      "detail": "ml"
+    },
+    {
+      "name": "[G1] active prediction_status=ok",
+      "pass": true,
+      "detail": "ok"
+    },
+    {
+      "name": "[G2] 快照(q=0,f=15) API 值 == 预测日志 ml 记录（层=ml, SHA 一致）",
+      "pass": true,
+      "detail": "api=0.0 mvp=0.0 v12=0.0 rec=ml"
+    },
+    {
+      "name": "[G2] 快照(q=0,f=8) API 值 == 预测日志 ml 记录（层=ml, SHA 一致）",
+      "pass": true,
+      "detail": "api=0.0 mvp=0.0 v12=0.0 rec=ml"
+    },
+    {
+      "name": "[G2] 快照(q=3,f=6) API 值 == 预测日志 ml 记录（层=ml, SHA 一致）",
+      "pass": true,
+      "detail": "api=2.5 mvp=9.4 v12=0.0 rec=ml"
+    },
+    {
+      "name": "[G2] 快照(q=6,f=3) API 值 == 预测日志 ml 记录（层=ml, SHA 一致）",
+      "pass": true,
+      "detail": "api=2.9 mvp=37.7 v12=4.1 rec=ml"
+    },
+    {
+      "name": "[G2] 快照(q=10,f=2) API 值 == 预测日志 ml 记录（层=ml, SHA 一致）",
+      "pass": true,
+      "detail": "api=6.3 mvp=94.2 v12=11.0 rec=ml"
+    },
+    {
+      "name": "[G2] 快照(q=15,f=1) API 值 == 预测日志 ml 记录（层=ml, SHA 一致）",
+      "pass": true,
+      "detail": "api=8.6 mvp=282.5 v12=19.3 rec=ml"
+    },
+    {
+      "name": "[G2] 快照(q=25,f=0) API 值 == 预测日志 ml 记录（层=ml, SHA 一致）",
+      "pass": true,
+      "detail": "api=11.9 mvp=470.8 v12=35.8 rec=ml"
+    },
+    {
+      "name": "[G2] 快照(q=40,f=0) API 值 == 预测日志 ml 记录（层=ml, SHA 一致）",
+      "pass": true,
+      "detail": "api=12.0 mvp=753.3 v12=56.5 rec=ml"
+    },
+    {
+      "name": "[G2] 至少一个快照的 ML 值与 MVP 规则不同（证明结果由模型决定）",
+      "pass": true,
+      "detail": "diff_mvp=6/8 diff_v12=6/8"
+    },
+    {
+      "name": "缺失解释器 active 服务启动成功",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "[G3] 缺失解释器：合法请求获得有界明确响应（降级 v12_rule）",
+      "pass": true,
+      "detail": "layer=v12_rule status=degraded reason=process_unavailable"
+    },
+    {
+      "name": "[G3] 缺失解释器 fallback_reason=process_unavailable",
+      "pass": true,
+      "detail": "process_unavailable"
+    },
+    {
+      "name": "[G3] 缺失解释器：日志记录降级层与原因",
+      "pass": true,
+      "detail": "process_unavailable"
+    },
+    {
+      "name": "[G3] 非法输入一律抛 AlgoInputError（不伪装为正常预测）",
+      "pass": true,
+      "detail": "{\"负 queue_len\": \"AlgoInputError\", \"NaN queue_len\": \"AlgoInputError\", \"超范围 queue_len\": \"AlgoInputError\", \"非法 gender\": \"AlgoInputError\"}"
+    },
+    {
+      "name": "推理超时 active 服务启动成功",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "[G3] 推理超时：有界降级 v12_rule",
+      "pass": true,
+      "detail": "layer=v12_rule reason=inference_timeout"
+    },
+    {
+      "name": "[G3] 推理超时 fallback_reason=inference_timeout",
+      "pass": true,
+      "detail": "inference_timeout"
+    },
+    {
+      "name": "协议异常 active 服务启动成功",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "[G3] IPC 协议异常：有界降级 v12_rule",
+      "pass": true,
+      "detail": "layer=v12_rule reason=inference_error"
+    },
+    {
+      "name": "非法输出 active 服务启动成功",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "[G3] 非有限模型输出：降级 v12_rule 且原因=invalid_model_output",
+      "pass": true,
+      "detail": "layer=v12_rule reason=invalid_model_output"
+    },
+    {
+      "name": "worker 崩溃测试服务启动成功",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "[G3] 崩溃前推理进程已就绪",
+      "pass": true,
+      "detail": "workers=[9369, 9373, 9379, 9381, 9383, 9385]"
+    },
+    {
+      "name": "[G3] worker 崩溃后合法请求仍获得有界明确响应",
+      "pass": true,
+      "detail": "layer=ml status=ok"
+    },
+    {
+      "name": "[G3] worker 崩溃后可自恢复（重新拉起推理进程）",
+      "pass": true,
+      "detail": "workers={9388}"
+    },
+    {
+      "name": "[G3] 恢复后 active 重新返回 ml 结果",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "[G4] A 有空闲 -> service_state=A unavailable=False",
+      "pass": true,
+      "detail": "state=A unavail=False wm=0.0 level=low"
+    },
+    {
+      "name": "[G4] B 暂满（occupied） -> service_state=B unavailable=False",
+      "pass": true,
+      "detail": "state=B unavail=False wm=3.1 level=low"
+    },
+    {
+      "name": "[G4] B 清洁中（cleaning） -> service_state=B unavailable=False",
+      "pass": true,
+      "detail": "state=B unavail=False wm=3.2 level=low"
+    },
+    {
+      "name": "[G4] B 混合占用+维修 -> service_state=B unavailable=False",
+      "pass": true,
+      "detail": "state=B unavail=False wm=3.0 level=low"
+    },
+    {
+      "name": "[G4] C 全部维修 -> service_state=C unavailable=True",
+      "pass": true,
+      "detail": "state=C unavail=True wm=None level=unavailable"
+    },
+    {
+      "name": "[G4] free_stalls=0 且有 occupied 属于 B（不误判为不可服务）",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "[G5] 未登录访问 my_ticket -> 401",
+      "pass": true,
+      "detail": "sc=401"
+    },
+    {
+      "name": "[G5] 取号成功并直接分配隔间",
+      "pass": true,
+      "detail": "{'ticket_id': 'F0001', 'position': 0, 'estimated_wait': 0, 'stall_id': 'F01', 'wait_minutes': 0.0, 'service_state': 'A', 'unavailable': False, 'prediction_layer': 'mvp_rule'}"
+    },
+    {
+      "name": "[G5] 取号响应含 Phase3 字段（wait_minutes/service_state/unavailable/prediction_layer）",
+      "pass": true,
+      "detail": "['estimated_wait', 'position', 'prediction_layer', 'service_state', 'stall_id', 'ticket_id', 'unavailable', 'wait_minutes']"
+    },
+    {
+      "name": "[G5] 已持票重复取号被拒（400）",
+      "pass": true,
+      "detail": "sc=400"
+    },
+    {
+      "name": "[G5] 分配后 my_ticket=calling",
+      "pass": true,
+      "detail": "{'status': 'calling', 'ticket_id': 'F0001', 'stall_id': 'F01', 'message': '📢 叫号啦！请前往 F01 号隔间'}"
+    },
+    {
+      "name": "[G5] 扫码入场成功",
+      "pass": true,
+      "detail": "{'message': '扫码成功！检测到您已按时进入，开始计费。', 'status': 'success', 'stall_id': 'F01'}"
+    },
+    {
+      "name": "[G5] 入场后 my_ticket=using",
+      "pass": true,
+      "detail": "{'status': 'using', 'stall_id': 'F01', 'message': '您正在使用 F01 号隔间'}"
+    },
+    {
+      "name": "[G5] 扫码离场成功且隔间释放",
+      "pass": true,
+      "detail": "{'message': '已结束使用，F01 已释放', 'stall_id': 'F01', 'status': 'success', 'duration_seconds': 0, 'is_valid': False, 'is_simulated': False, 'avg_water_temp': 41.0}"
+    },
+    {
+      "name": "[G5] 离场后 my_ticket=no_ticket",
+      "pass": true,
+      "detail": "{'status': 'no_ticket', 'message': '您当前没有取号排队'}"
+    },
+    {
+      "name": "[G5] 取消自己的票号成功",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "[G5] 越权取消他人票号被拒（403）",
+      "pass": true,
+      "detail": "sc=403"
+    },
+    {
+      "name": "[G5] 满占用下取号进入排队（无立即分配）",
+      "pass": true,
+      "detail": "{'ticket_id': 'F0004', 'position': 1, 'estimated_wait': 0, 'stall_id': None, 'wait_minutes': 0.0, 'service_state': 'B', 'unavailable': False, 'prediction_layer': 'mvp_rule'}"
+    },
+    {
+      "name": "[G5] 排队中 my_ticket=queuing 且含 wait_minutes",
+      "pass": true,
+      "detail": "{'status': 'queuing', 'ticket_id': 'F0004', 'position': 1, 'wait_minutes': 0.0, 'service_state': 'B', 'unavailable': False, 'prediction_layer': 'mvp_rule', 'message': '您正在排队中，前面还有 0 人'}"
+    },
+    {
+      "name": "[G5] 普通用户调用仿真控制被拒（403）",
+      "pass": true,
+      "detail": "sc=403"
+    },
+    {
+      "name": "[G5] 管理员仿真 start/stop 生命周期正常",
+      "pass": true,
+      "detail": "running=True stopped=True"
+    },
+    {
+      "name": "[G5] WebSocket /ws/stalls 推送隔间快照",
+      "pass": true,
+      "detail": "{'type': 'stalls_update', 'data': [{'stall_id': 'F01', 'status': 'idle', 'gender': 'female', 'used_seconds': 0, 'water_temp': 41.0, 'is_simulated': True}, {'sta"
+    },
+    {
+      "name": "[G6] 前端 vue-tsc + vite build 通过",
+      "pass": true,
+      "detail": "vue-tsc -b && vite build 退出码 0"
+    },
+    {
+      "name": "[G6] 前端契约含不可服务 / 统一等待时间字段",
+      "pass": true,
+      "detail": "{\"predict_dto_unavailable\": true, \"predict_dto_service_state\": true, \"forecast_unavailable\": true, \"take_ticket_uses_wait_minutes\": true, \"store_uses_wait_minutes\": true, \"store_no_hardcoded_ahead3\": true, \"queueview_unavailable_hint\": true, \"homeview_unavailable_hint\": true}"
+    },
+    {
+      "name": "[G7] 正常容量下 /predict 全部成功（无失败、无丢弃）",
+      "pass": true,
+      "detail": "{\"n\": 60, \"completed\": 60, \"failed\": 0, \"p50_ms\": 12.047, \"p95_ms\": 12.623, \"mean_ms\": 11.45, \"max_ms\": 14.264}"
+    },
+    {
+      "name": "[G7] active 未丢弃任何用户请求（dropped 记录为 0）",
+      "pass": true,
+      "detail": "dropped=0"
+    },
+    {
+      "name": "[G7] 正常容量下 ML 实际使用（ml 层记录 > 0）",
+      "pass": true,
+      "detail": "ml=60"
+    },
+    {
+      "name": "超容量压测服务启动成功",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "[G7] 超容量下所有请求均获得有界明确响应（无失败、无伪值）",
+      "pass": true,
+      "detail": "{\"n\": 40, \"completed\": 40, \"failed\": 0, \"p50_ms\": 2422.215, \"p95_ms\": 2432.524, \"mean_ms\": 2063.701, \"max_ms\": 2436.779}"
+    },
+    {
+      "name": "[G8] wait_time_model.pkl SHA-256 不变",
+      "pass": true,
+      "detail": "sha=dc9333891d972566a330d55c58d6b4bae70fde1b246f584ad4804af0cebcf87d"
+    },
+    {
+      "name": "[G8] anomaly_model.pkl SHA-256 不变",
+      "pass": true,
+      "detail": "sha=172ea85bea8bd752401473057d6bb9a871517f6c133a556a700f064a2de0b242"
+    },
+    {
+      "name": "[G8] 隔离 Redis 端口 != 业务 6379（未触碰业务 Redis）",
+      "pass": true,
+      "detail": "isolated_port=6399"
+    },
+    {
+      "name": "[G8] 预测日志无 JWT / 密码 / 真实用户身份等敏感信息",
+      "pass": true,
+      "detail": "leaks=[]"
+    },
+    {
+      "name": "[G8] 无 .env / 数据库 / RDB 等非预期文件",
+      "pass": true,
+      "detail": "found=[]"
+    },
+    {
+      "name": "[G8] 历史检查点标签保持不动（6 个已知标签均在）",
+      "pass": true,
+      "detail": "missing=[]"
+    },
+    {
+      "name": "[G8] 工作区 HEAD 仍为固定检查点 2fbd076",
+      "pass": true,
+      "detail": "head=2fbd076"
+    },
+    {
+      "name": "[G8] 全部服务关闭后无残留推理进程",
+      "pass": true,
+      "detail": "residual=[]"
+    }
+  ],
+  "metrics": {
+    "G1": {
+      "off": {
+        "wait_minutes": 0.0,
+        "prediction_layer": "mvp_rule",
+        "mode": "off"
+      },
+      "shadow": {
+        "wait_minutes": 0.0,
+        "prediction_layer": "mvp_rule",
+        "mode": "shadow"
+      },
+      "active": {
+        "wait_minutes": 0.0,
+        "prediction_layer": "ml",
+        "mode": "active"
+      }
+    },
+    "G2": {
+      "snapshots": [
+        {
+          "queue_len": 0,
+          "free_stalls": 15,
+          "api_ml_minutes": 0.0,
+          "mvp_minutes": 0.0,
+          "v12_rule_minutes": 0.0,
+          "prediction_layer": "ml",
+          "model_sha256": "dc9333891d972566a330d55c58d6b4bae70fde1b246f584ad4804af0cebcf87d"
+        },
+        {
+          "queue_len": 0,
+          "free_stalls": 8,
+          "api_ml_minutes": 0.0,
+          "mvp_minutes": 0.0,
+          "v12_rule_minutes": 0.0,
+          "prediction_layer": "ml",
+          "model_sha256": "dc9333891d972566a330d55c58d6b4bae70fde1b246f584ad4804af0cebcf87d"
+        },
+        {
+          "queue_len": 3,
+          "free_stalls": 6,
+          "api_ml_minutes": 2.5,
+          "mvp_minutes": 9.4,
+          "v12_rule_minutes": 0.0,
+          "prediction_layer": "ml",
+          "model_sha256": "dc9333891d972566a330d55c58d6b4bae70fde1b246f584ad4804af0cebcf87d"
+        },
+        {
+          "queue_len": 6,
+          "free_stalls": 3,
+          "api_ml_minutes": 2.9,
+          "mvp_minutes": 37.7,
+          "v12_rule_minutes": 4.1,
+          "prediction_layer": "ml",
+          "model_sha256": "dc9333891d972566a330d55c58d6b4bae70fde1b246f584ad4804af0cebcf87d"
+        },
+        {
+          "queue_len": 10,
+          "free_stalls": 2,
+          "api_ml_minutes": 6.3,
+          "mvp_minutes": 94.2,
+          "v12_rule_minutes": 11.0,
+          "prediction_layer": "ml",
+          "model_sha256": "dc9333891d972566a330d55c58d6b4bae70fde1b246f584ad4804af0cebcf87d"
+        },
+        {
+          "queue_len": 15,
+          "free_stalls": 1,
+          "api_ml_minutes": 8.6,
+          "mvp_minutes": 282.5,
+          "v12_rule_minutes": 19.3,
+          "prediction_layer": "ml",
+          "model_sha256": "dc9333891d972566a330d55c58d6b4bae70fde1b246f584ad4804af0cebcf87d"
+        },
+        {
+          "queue_len": 25,
+          "free_stalls": 0,
+          "api_ml_minutes": 11.9,
+          "mvp_minutes": 470.8,
+          "v12_rule_minutes": 35.8,
+          "prediction_layer": "ml",
+          "model_sha256": "dc9333891d972566a330d55c58d6b4bae70fde1b246f584ad4804af0cebcf87d"
+        },
+        {
+          "queue_len": 40,
+          "free_stalls": 0,
+          "api_ml_minutes": 12.0,
+          "mvp_minutes": 753.3,
+          "v12_rule_minutes": 56.5,
+          "prediction_layer": "ml",
+          "model_sha256": "dc9333891d972566a330d55c58d6b4bae70fde1b246f584ad4804af0cebcf87d"
+        }
+      ],
+      "n_diff_from_mvp": 6,
+      "n_diff_from_v12": 6,
+      "model_sha256": "dc9333891d972566a330d55c58d6b4bae70fde1b246f584ad4804af0cebcf87d"
+    },
+    "G3": {
+      "invalid_input": {
+        "负 queue_len": "AlgoInputError",
+        "NaN queue_len": "AlgoInputError",
+        "超范围 queue_len": "AlgoInputError",
+        "非法 gender": "AlgoInputError"
+      }
+    },
+    "G4": [
+      {
+        "case": "A 有空闲",
+        "counts": {
+          "idle": 5,
+          "occupied": 10
+        },
+        "service_state": "A",
+        "unavailable": false,
+        "wait_minutes": 0.0,
+        "level": "low",
+        "prediction_layer": "ml"
+      },
+      {
+        "case": "B 暂满（occupied）",
+        "counts": {
+          "idle": 0,
+          "occupied": 15
+        },
+        "service_state": "B",
+        "unavailable": false,
+        "wait_minutes": 3.1,
+        "level": "low",
+        "prediction_layer": "ml"
+      },
+      {
+        "case": "B 清洁中（cleaning）",
+        "counts": {
+          "idle": 0,
+          "cleaning": 15
+        },
+        "service_state": "B",
+        "unavailable": false,
+        "wait_minutes": 3.2,
+        "level": "low",
+        "prediction_layer": "ml"
+      },
+      {
+        "case": "B 混合占用+维修",
+        "counts": {
+          "idle": 0,
+          "occupied": 10,
+          "fault": 5
+        },
+        "service_state": "B",
+        "unavailable": false,
+        "wait_minutes": 3.0,
+        "level": "low",
+        "prediction_layer": "ml"
+      },
+      {
+        "case": "C 全部维修",
+        "counts": {
+          "idle": 0,
+          "fault": 15
+        },
+        "service_state": "C",
+        "unavailable": true,
+        "wait_minutes": null,
+        "level": "unavailable",
+        "prediction_layer": "unavailable"
+      }
+    ],
+    "G6": {
+      "build_ok": true,
+      "static_contract": {
+        "predict_dto_unavailable": true,
+        "predict_dto_service_state": true,
+        "forecast_unavailable": true,
+        "take_ticket_uses_wait_minutes": true,
+        "store_uses_wait_minutes": true,
+        "store_no_hardcoded_ahead3": true,
+        "queueview_unavailable_hint": true,
+        "homeview_unavailable_hint": true
+      },
+      "manual_items": 5
+    },
+    "G7": {
+      "normal": {
+        "n": 60,
+        "completed": 60,
+        "failed": 0,
+        "p50_ms": 12.047,
+        "p95_ms": 12.623,
+        "mean_ms": 11.45,
+        "max_ms": 14.264
+      },
+      "normal_layers": {
+        "ml": 60
+      },
+      "normal_ml_records": 60,
+      "normal_fallback_records": 0,
+      "normal_dropped": 0,
+      "overcapacity": {
+        "n": 40,
+        "completed": 40,
+        "failed": 0,
+        "p50_ms": 2422.215,
+        "p95_ms": 2432.524,
+        "mean_ms": 2063.701,
+        "max_ms": 2436.779
+      },
+      "overcapacity_layers": {
+        "v12_rule/degraded": 40
+      },
+      "max_inflight": 4,
+      "queue_timeout_s": 5.0,
+      "note": "受控小样本，非生产性能证据"
+    },
+    "G8": {
+      "wait_model_sha": "dc9333891d972566a330d55c58d6b4bae70fde1b246f584ad4804af0cebcf87d",
+      "anomaly_model_sha": "172ea85bea8bd752401473057d6bb9a871517f6c133a556a700f064a2de0b242",
+      "isolated_redis_port": 6399,
+      "log_leaks": [],
+      "unexpected_files": [],
+      "residual_workers_before_shutdown": [
+        9388,
+        9393,
+        9396
+      ],
+      "baseline_head": "2fbd076",
+      "baseline_status": [
+        "M algo_shadow.py",
+        " M frontend/src/api/index.ts",
+        " M frontend/src/stores/bathhouse.ts",
+        " M frontend/src/types/index.ts",
+        " M frontend/src/views/HomeView.vue",
+        " M frontend/src/views/QueueView.vue",
+        " M main.py",
+        "?? results/algorithm_active_integration/",
+        "?? scripts/verify_phase3_active.py"
+      ],
+      "residual_workers_after_shutdown": []
+    }
+  }
+}

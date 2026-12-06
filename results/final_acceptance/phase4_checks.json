@@ -1,0 +1,96 @@
+{
+  "phase": "4-final-checks",
+  "generated_at": "2026-12-06",
+  "baseline": {
+    "branch": "test/algorithm-integration",
+    "head": "2fbd076c01e4ebe2eabaecf24d3e131561d9b884",
+    "head_short": "2fbd076",
+    "algorithm_source": "d4f7e41",
+    "model_version": "v1.2.0"
+  },
+  "historical_result_protection": {
+    "archived_to": "results/algorithm_active_integration/phase2b_rerun/",
+    "archived_files": [
+      "phase2b_rerun/logs/shadow.jsonl",
+      "phase2b_rerun/phase2b_regression_summary.json",
+      "phase2b_rerun/PROVENANCE.md"
+    ],
+    "restored_tracked_files": [
+      "results/algorithm_final_integration/logs/shadow.jsonl",
+      "results/algorithm_final_integration/phase2b_regression_summary.json"
+    ],
+    "restore_method": "git checkout 2fbd076 -- <两个具体文件路径>（仅这两个文件，未使用全局 restore/reset）",
+    "verified": "git diff --stat 2fbd076 -- <两文件> 为空；git status 不再列出两文件"
+  },
+  "model_sha256": {
+    "wait_time_model.pkl": "dc9333891d972566a330d55c58d6b4bae70fde1b246f584ad4804af0cebcf87d",
+    "anomaly_model.pkl": "172ea85bea8bd752401473057d6bb9a871517f6c133a556a700f064a2de0b242",
+    "unchanged_vs_phase3": true
+  },
+  "tags_all": [
+    "algo-phase1-verified-20261124",
+    "algo-v12-runtime-verified-20261201",
+    "algo-v12-shadow-verified-20261201",
+    "algo-v12-verified-20261201",
+    "final-delivery-shadow-verified-20261206",
+    "mvp-baseline-20261122"
+  ],
+  "dependencies": {
+    "main_venv": {
+      "python": "3.12.15",
+      "fastapi": "0.163.1",
+      "redis": "8.1.0",
+      "websockets": "17.4",
+      "lightgbm_present": false
+    },
+    "algo_venv": {
+      "python": "3.12.15",
+      "lightgbm": "4.7.0",
+      "numpy": "2.4.6",
+      "pandas": "3.0.3"
+    },
+    "isolation_ok": "主 .venv 不导入 lightgbm；ML 依赖仅存在于 .venv-algo"
+  },
+  "prediction_logs_data_source": {
+    "active.jsonl": {"data_source": "test", "mode": "active"},
+    "cap.jsonl": {"data_source": "test", "mode": "active"},
+    "crash.jsonl": {"data_source": "test", "mode": "active"},
+    "nan.jsonl": {"data_source": "test", "mode": "active"},
+    "nointerp.jsonl": {"data_source": "test", "mode": "active"},
+    "proto.jsonl": {"data_source": "test", "mode": "active"},
+    "shadow.jsonl": {"data_source": "test", "mode": "shadow"},
+    "timeout.jsonl": {"data_source": "test", "mode": "active"},
+    "sim_eval": {"data_source": "simulation"}
+  },
+  "sensitive_scan": {
+    "scope": "results/algorithm_active_integration + Phase3 报告",
+    "pattern": "JWT(eyJ...)/password/JWT_SECRET/bearer",
+    "matches": []
+  },
+  "unexpected_files_scan": {
+    "scope": "repo (排除 .git/.venv/.venv-algo/node_modules)",
+    "pattern": ".env/*.rdb/*.db/*.sqlite*/*.aof/dump.rdb",
+    "found": []
+  },
+  "business_redis_isolation": {
+    "business_redis_port": 6379,
+    "isolated_redis_port": 6399,
+    "note": "自动化测试与演示均不写入 6379"
+  },
+  "frontend_build": {
+    "command": "vue-tsc -b && vite build",
+    "exit_code": 0,
+    "result": "✓ built in 1.76s",
+    "log": "results/algorithm_active_integration/frontend_build.log"
+  },
+  "config_priority": [
+    "ALGO_MODE 显式设置（off/shadow/active）",
+    "未设置或非法 -> 由 ALGO_ENABLED 推导（true->shadow, false->off）",
+    "两者均未设置 -> 默认 off"
+  ],
+  "residual_processes_after_phase3": [],
+  "browser_manual_acceptance": {
+    "status": "pending_user",
+    "note": "Phase3 前置人工验收 9/9 PASS（用户操作）；active 模式专项人工复验待用户按 docs/final_demo_runbook.md 完成"
+  }
+}
