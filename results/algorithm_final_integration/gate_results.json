@@ -1,0 +1,14 @@
+{
+  "S1_mvp_core": "PASS",
+  "S2_api_chain": "PASS",
+  "S3_feature_snapshot": "PASS",
+  "S4_visible_unchanged": "PASS",
+  "S5_fault_isolation": "PASS",
+  "S6_label_trace": "PASS",
+  "S7_perf_stability": "PASS",
+  "S8_api_frontend": "PASS",
+  "G2_checkout_contract": "PASS",
+  "G3_business_regress": "PASS",
+  "G4_sim_auth": "PASS",
+  "G7_frontend_build": "PASS"
+}

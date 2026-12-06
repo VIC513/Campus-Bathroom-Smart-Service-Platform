@@ -10,6 +10,11 @@ const router = useRouter()
 /** 我的洗澡报告列表：从本地持久化读取（扫码使用完成后自动写入），新记录在前 */
 const reports = computed(() => loadReports(userStore.current?.account ?? ''))
 
+/** 有效样本：不足 2 分钟的记录后端标记 is_valid=False，前端统计同步排除 */
+const validReports = computed(() => reports.value.filter((r) => r.valid !== false))
+/** 无效样本数量（用于提示） */
+const invalidCount = computed(() => reports.value.length - validReports.value.length)
+
 /** 报告时长文案：x 分 y 秒 */
 function reportTime(minutes: number): string {
   const totalSec = Math.round(minutes * 60)
@@ -27,18 +32,22 @@ function reportAt(at: number): string {
 
 /** ============ 统计摘要（填满页面空白） ============ */
 
-/** 洗澡次数 */
-const totalCount = computed(() => reports.value.length)
-/** 累计时长（分钟，向下取整） */
-const totalMinutes = computed(() => Math.floor(reports.value.reduce((s, r) => s + r.minutes, 0)))
-/** 平均水温 */
-const avgWater = computed(() =>
-  reports.value.length ? reports.value.reduce((s, r) => s + r.water, 0) / reports.value.length : 0,
+/** 洗澡次数（仅有效样本） */
+const totalCount = computed(() => validReports.value.length)
+/** 累计时长（分钟，向下取整，仅有效样本） */
+const totalMinutes = computed(() =>
+  Math.floor(validReports.value.reduce((s, r) => s + r.minutes, 0))
 )
-/** 最常去隔间（取出现次数最多的隔间号） */
+/** 平均水温（仅有效样本，水温来自后端仿真值） */
+const avgWater = computed(() =>
+  validReports.value.length
+    ? validReports.value.reduce((s, r) => s + r.water, 0) / validReports.value.length
+    : 0
+)
+/** 最常去隔间（取出现次数最多的隔间号，仅有效样本） */
 const topStall = computed(() => {
   const map = new Map<string, number>()
-  reports.value.forEach((r) => map.set(r.stallId, (map.get(r.stallId) ?? 0) + 1))
+  validReports.value.forEach((r) => map.set(r.stallId, (map.get(r.stallId) ?? 0) + 1))
   let best = ''
   let max = 0
   map.forEach((c, k) => {
@@ -53,7 +62,7 @@ const topStall = computed(() => {
 /** 洗澡人格：按水温与时长给每次记录归类，聚合出使用最多的前 2 种人格标签 */
 const habitTags = computed(() => {
   const counts: Record<string, number> = {}
-  reports.value.forEach((r) => {
+  validReports.value.forEach((r) => {
     const tag = r.water > 42 ? '热水控' : r.water < 39 ? '凉爽派' : r.minutes < 10 ? '清爽派' : '从容派'
     counts[tag] = (counts[tag] ?? 0) + 1
   })
@@ -74,7 +83,7 @@ function fmtDay(at: number): string {
 
 /** 趋势数据：最近 7 次记录的时长（分钟），并归一化为柱高百分比 */
 const trend = computed(() => {
-  const items = reports.value.slice(0, 7).map((r) => ({
+  const items = validReports.value.slice(0, 7).map((r) => ({
     label: fmtDay(r.at),
     minutes: Math.round(r.minutes),
   }))
@@ -94,8 +103,8 @@ const trend = computed(() => {
       <button class="go-scan" @click="router.push('/scan')">去扫码</button>
     </div>
 
-    <!-- 统计摘要：次数 / 累计时长 / 平均水温 / 常去隔间（填满页面空白） -->
-    <div v-if="reports.length" class="summary">
+    <!-- 统计摘要：次数 / 累计时长 / 平均水温 / 常去隔间（仅统计有效样本） -->
+    <div v-if="validReports.length" class="summary">
       <div class="s-item">
         <b>{{ totalCount }}</b>
         <span>洗澡次数</span>
@@ -112,6 +121,12 @@ const trend = computed(() => {
         <b>{{ topStall }}</b>
         <span>常去隔间</span>
       </div>
+    </div>
+
+    <!-- 无效样本提示：不足 2 分钟的记录保留可查，但不参与个性化统计 -->
+    <div v-if="invalidCount" class="invalid-note">
+      <van-icon name="info-o" />
+      <span>{{ invalidCount }} 条记录不足 2 分钟，已标记为无效样本，不计入统计</span>
     </div>
 
     <!-- 洗澡人格：聚合历史记录的习惯倾向标签 -->
@@ -141,7 +156,11 @@ const trend = computed(() => {
     <div v-if="reports.length" class="list">
       <div v-for="(r, i) in reports" :key="i" class="item">
         <div class="i-left">
-          <div class="i-title">{{ r.stallId }} <span class="i-bath">{{ r.bathName }}</span></div>
+          <div class="i-title">
+            {{ r.stallId }}
+            <span class="i-bath">{{ r.bathName }}</span>
+            <span v-if="r.valid === false" class="i-invalid">无效样本</span>
+          </div>
           <div class="i-meta">{{ reportAt(r.at) }} · {{ reportTime(r.minutes) }}</div>
           <div class="i-tip">{{ r.tip }}</div>
         </div>
@@ -212,6 +231,31 @@ const trend = computed(() => {
 .s-item span {
   font-size: 11px;
   color: var(--text-sub);
+}
+/* 无效样本提示 */
+.invalid-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(255, 159, 10, 0.1);
+  border: 1px solid rgba(255, 159, 10, 0.28);
+  color: #c47b00;
+  font-size: 12px;
+}
+/* 无效样本角标 */
+.i-invalid {
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(255, 159, 10, 0.14);
+  border: 1px solid rgba(255, 159, 10, 0.3);
+  color: #c47b00;
+  font-size: 10px;
+  font-weight: 600;
+  vertical-align: middle;
 }
 /* 洗澡人格：聚合习惯倾向标签 */
 .persona {

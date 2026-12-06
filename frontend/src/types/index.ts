@@ -43,6 +43,10 @@ export interface Stall {
   usedSeconds?: number
   /** 性别属性（后端提供，如 female/male） */
   gender?: string
+  /** 水温仿真值（℃），由后端提供，供个性化统计使用 */
+  waterTemp?: number
+  /** 该隔间当前状态是否由仿真器产生 */
+  isSimulated?: boolean
 }
 
 /* ================= 后端 DTO（snake_case，与接口文档一致） ================= */
@@ -53,6 +57,10 @@ export interface StallDto {
   status: StallStatus
   gender?: string
   used_seconds?: number
+  /** 后补水温仿真字段（℃） */
+  water_temp?: number
+  /** 后端仿真隔离标记 */
+  is_simulated?: boolean
 }
 
 /** GET /api/stats */
@@ -64,6 +72,34 @@ export interface StatsDto {
   fault_stalls: number
   queue_length: number
   usage_rate: number
+  /** 预约中的隔间数（后端新增） */
+  reserved_stalls?: number
+  /** 全楼平均水温（℃） */
+  avg_water_temp?: number
+}
+
+/** POST /api/queue/scan_checkout 响应 */
+export interface CheckoutResultDto {
+  message: string
+  stall_id: string
+  status: string
+  /** 实际使用时长（秒） */
+  duration_seconds?: number
+  /** 是否有效样本：不足 2 分钟为 false，由算法端过滤 */
+  is_valid?: boolean
+  /** 是否为仿真数据 */
+  is_simulated?: boolean
+  /** 本次使用的平均水温（℃） */
+  avg_water_temp?: number
+}
+
+/** GET /api/admin/pending */
+export interface AdminPendingDto {
+  fault_stalls: string[]
+  cleaning_stalls: string[]
+  pending_feedbacks: number
+  queue_length?: number
+  avg_water_temp?: number
 }
 
 /** GET /api/predict */
@@ -145,7 +181,7 @@ export interface QueueTicket {
   code: string
   bathhouseId: number
   bathhouseName: string
-  status: 'waiting' | 'calling' | 'done' | 'canceled'
+  status: 'waiting' | 'calling' | 'done' | 'canceled' | 'expired'
   /** 前面还有多少人 */
   ahead: number
   waitMinutes: number

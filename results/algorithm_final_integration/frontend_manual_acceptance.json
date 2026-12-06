@@ -1,0 +1,13 @@
+{
+  "note": "静态检查不能替代浏览器实测；以下为需人工完成的验收清单",
+  "items": [
+    "登录/注册（LoginView）：真实后端 JWT 登录，401 会跳转登录页。",
+    "实时隔间状态（HomeView/BathhouseView）：/stalls + /ws/stalls 快照渲染。",
+    "取号/排队/取消（QueueView）：POST /queue、/queue/cancel，5 秒轮询 my_ticket。",
+    "扫码入场（ScanView）：POST /queue/scan_checkin，隔间变使用中。",
+    "使用中与扫码离场（ScanView）：POST /queue/scan_checkout，展示后端权威时长与水温。",
+    "写操作失败提示：后端 4xx/不可用时必须显式报错，不得静默回退 mock 冒充成功。",
+    "水温与等待时间展示：/stats.avg_water_temp 与 /predict.wait_minutes。",
+    "历史报告（BathReportsView）：离场后报告使用后端 duration_seconds/is_valid。"
+  ]
+}

@@ -14,7 +14,7 @@ import {
   loadActiveSession,
 } from '@/utils/bathHistory'
 import FaultReportPopup from '@/components/FaultReportPopup.vue'
-import type { Bathhouse, FaultType, Stall } from '@/types'
+import type { Bathhouse, CheckoutResultDto, FaultType, Stall } from '@/types'
 
 /**
  * 扫码使用页（按「入场/离场扫码」想法实现）：
@@ -279,7 +279,9 @@ async function onEnter() {
     showFailToast((e as Error).message || '核销失败，请重新取号')
     return
   }
-  session.value = { stallId: s.stallId, bathId: b.id, startAt: Date.now(), waterBase: b.waterTemp }
+  // 水温以后端下发的隔间仿真值为准，缺失时回退到全楼均值
+  const waterBase = s.waterTemp ?? b.waterTemp
+  session.value = { stallId: s.stallId, bathId: b.id, startAt: Date.now(), waterBase }
   // 扫码使用的浴室计入「常去浴室」（按隔间号累计，供「我的」页统计）
   if (userStore.current?.account) {
     bumpFrequent(userStore.current.account, s.stallId, b.name)
@@ -287,7 +289,7 @@ async function onEnter() {
     saveActiveSession(userStore.current.account, {
       stallId: s.stallId,
       bathId: b.id,
-      waterBase: b.waterTemp,
+      waterBase,
       startAt: session.value.startAt,
     })
   }
@@ -304,12 +306,8 @@ async function onEnter() {
 /** 离场确认：询问是否有故障；有故障则先走报修弹窗，无故障直接完成 */
 async function onExit() {
   if (!session.value) return
-  // 最短时长门槛：不足 2 分钟不允许提前结束，避免"30 秒洗完"这类荒谬报告
-  //（传感器仍判定水流中，真正洗完等自动离场即可）
-  if (elapsed.value < 120) {
-    showToast('洗澡时间过短（不足 2 分钟），传感器仍在监测中，请稍候')
-    return
-  }
+  // 不再限制最短时长：用户可以随时离场。
+  // 不足 2 分钟的数据由后端打 is_valid=False 标签，前端报告同步标记为无效样本。
   stopSensorMonitor() // 用户手动结束，取消自动判定，避免双重触发
   let hasFault = false
   try {
@@ -352,18 +350,23 @@ async function finishUsage(hasFault: boolean, viaSensor = false) {
   stopTimer()
   stopSensorMonitor()
   // 无故障：通知后端释放隔间；有故障：submitFault 已在后端标记维修并解除使用绑定
+  let checkout: CheckoutResultDto | null = null
   if (!hasFault) {
     try {
-      await store.endUseAt(s.bathId, s.stallId)
+      checkout = await store.endUseAt(s.bathId, s.stallId)
     } catch (e) {
       // 同步失败不阻塞本地结束流程，但提示用户后端可能仍是占用状态
       showFailToast((e as Error).message || '离场同步失败')
     }
   }
-  // 生成洗澡报告数据：真实计时时长 + 模拟平均水温 + 习惯分析文案，仅持久化到「我的」页
-  const minutes = elapsed.value / 60
-  const water = +(s.waterBase + (Math.random() * 2 - 1)).toFixed(1)
-  const tip = habitTip(minutes, water)
+  // 生成洗澡报告数据：优先使用后端返回的时长 / 水温 / is_valid，离线时按本地计时兜底
+  const durationSeconds = checkout?.duration_seconds ?? elapsed.value
+  const minutes = durationSeconds / 60
+  const water = checkout?.avg_water_temp ?? +(s.waterBase + (Math.random() * 2 - 1)).toFixed(1)
+  const valid = checkout?.is_valid ?? durationSeconds >= 120
+  const tip = valid
+    ? habitTip(minutes, water)
+    : '本次时长不足 2 分钟，已标记为无效样本，不计入习惯统计'
   const acct = userStore.current?.account
   if (acct) {
     const b = store.bathhouses.find((x) => x.id === s.bathId)
@@ -374,6 +377,8 @@ async function finishUsage(hasFault: boolean, viaSensor = false) {
       stallId: s.stallId,
       minutes,
       water,
+      durationSeconds,
+      valid,
       tip,
       at: Date.now(),
     })
@@ -386,12 +391,18 @@ async function finishUsage(hasFault: boolean, viaSensor = false) {
   mode.value = 'idle'
   handleOnce = true
   startScanner()
-  showSuccessToast(viaSensor ? '已检测到离场，报告已生成' : '使用完成，报告已生成')
+  if (valid) {
+    showSuccessToast(viaSensor ? '已检测到离场，报告已生成' : '使用完成，报告已生成')
+  } else {
+    // 时长不足 2 分钟：报告仍保留，但明确提示不计入统计
+    showToast('使用不足 2 分钟，本次记录已标记为无效样本')
+  }
 }
 
 /** 习惯分析文案：按时长与水温给出一句个性化总结（对接「分析用户习惯」想法） */
 function habitTip(minutes: number, water: number): string {
-  // 最短使用门槛（2 分钟）已拦截超短时长，此处只需覆盖正常洗浴区间
+  // 正常洗浴区间；不足 2 分钟的记录在 finishUsage 中已单独标记为无效
+  if (minutes < 2) return '时长不足 2 分钟，本次样本不参与习惯统计'
   if (minutes < 10) return '清爽派：时间控制得当，不浪费一分一秒'
   if (water < 39) return '偏好偏凉水温，洗后精神一整天'
   if (water > 42) return '偏爱热水包裹感，舒适解乏的最佳选择'

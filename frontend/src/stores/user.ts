@@ -128,6 +128,10 @@ interface LoginResponse {
 export const useUserStore = defineStore('user', () => {
   const current = ref<UserRecord | null>(loadSession())
 
+  // 刷新页面后恢复会话时，同步 api 层的 user_id：
+  // 否则报修等接口会退回默认演示账号 student001，管理端会显示错误的报修人
+  if (current.value) setCurrentUserId(current.value.account)
+
   const isLoggedIn = computed(() => !!current.value)
   /** 是否管理员会话（管理后台路由守卫以此为准） */
   const isAdmin = computed(() => current.value?.role === 'admin')
