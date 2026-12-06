@@ -1,8 +1,9 @@
 # 最终系统验收报告
 
 > 归属：算法集成 · 阶段：Phase 4（最终系统验收、版本冻结与交付准备）· 日期：2026-12-06
-> 冻结基线：分支 `test/algorithm-integration` · 检查点 `2fbd076` · algorithm source `d4f7e41` · 模型 `v1.2.0`
-> 关联：`docs/algorithm_phase3_report.md`（Phase 3 详细验收）、`docs/algorithm_active_mode_contract.md`（对外契约）、`docs/final_demo_runbook.md`（人工复验 Runbook）
+> 冻结基线：分支 `test/algorithm-integration` · 检查点 `00c3428`（+ P0 修复）· algorithm source `d4f7e41` · 模型 `v1.2.0`
+> 最终人工验收标签：`final-delivery-manual-verified-20261206`
+> 关联：`docs/algorithm_phase3_report.md`（Phase 3 详细验收）、`docs/algorithm_active_mode_contract.md`（对外契约）、`docs/final_demo_runbook.md`（演示与人工复验 Runbook）
 > 结构化结果：`results/final_acceptance/`、`results/algorithm_active_integration/`
 
 ---
@@ -126,24 +127,52 @@
 |---|---|
 | `scripts/verify_phase3_active.py` | **76/76 PASS**；门禁 G1–G8 全 PASS |
 | `verify_phase2b_regression.py` | **80/80 PASS** |
-| 前端 `vue-tsc -b && vite build` | EXIT=0（`✓ built in 1.76s`） |
+| `scripts/verify_p0_checkout_flow.py`（P0 离场链路隔离回归，off+active） | **42/42 PASS**（各 21 项） |
+| 前端单元测试 `npm run test:unit`（`node --test`） | **20/20 PASS** |
+| 前端 `vue-tsc -b && vite build` | EXIT=0（生产构建成功） |
 | 模型 SHA | 两模型 SHA 不变 |
-| 隔离 | 6399≠6379；无残留进程；无敏感信息；无非预期文件 |
+| 隔离 | 6399/6391≠6379；无残留进程；无敏感信息；无非预期文件 |
 
 ---
 
-## 9. 人工验收结果及待完成项
+## 9. 人工验收结果（最终：52/52 PASS）
 
-- **已完成（用户亲自操作，Phase 3 前置人工验收）9/9 PASS**：登录与注册 / 实时隔间状态 / 取号与取消 / 扫码入场 / 扫码离场 / 网络异常与恢复 / 等待时间与水温 / 历史使用报告 / 管理员高峰仿真。
-- **待完成**：**active 模式专项浏览器人工复验**（按 `docs/final_demo_runbook.md` 执行，含不可服务与降级演示）。未完成前不创建最终人工验收标签、不宣称全部验收完成。
+- **执行者**：用户本人于浏览器中亲自操作（非代理/自动化脚本）。日期：**2026-12-06**。
+- **结果**：**52/52 PASS，无补充缺陷**。`evidence_source=user_manual_acceptance`；结构化记录见 `results/final_acceptance/final_manual_acceptance.json`。
+
+| 阶段 | 名称 | 通过/总数 |
+|---|---|---|
+| A | 环境启动 | 4/4 PASS |
+| B | 基础业务 | 8/8 PASS |
+| C | 使用闭环 | 15/15 PASS |
+| D | 管理员与仿真 | 6/6 PASS |
+| E | ML 算法接入 | 6/6 PASS |
+| F | 异常与容错 | 8/8 PASS |
+| G | 回滚与恢复 | 5/5 PASS |
+| **合计** | | **52/52 PASS** |
+
+### 9.1 P0 缺陷修复与关闭
+
+| 项 | 内容 |
+|---|---|
+| 缺陷 | 使用完成按钮缺失（使用中页面仅剩「提交报修」，阻断完整业务闭环），列为 P0 |
+| 根因 | 取号/预约后后端置隔间为 `reserved`、`my_ticket=calling`（前端显示「使用中」）；旧 `ScanView` 结果卡片仅以本地 `session`（扫码入场后才建立）判定「本人在用」，导致「本人已分配/已使用」的隔间回落至仅报修分支，缺少入场/使用完成操作 |
+| 状态区别 | `calling`/`reserved`＝本人**已分配、待扫码入场**；`using`/`occupied`＝本人**已核销、使用中**。二者需分别映射为「入场使用」与「使用完成」按钮 |
+| 修复 | 引入后端权威状态 `GET /queue/my_ticket`（`resolveMyOwnership`）为单一事实来源；结果卡片按四分支渲染；使用中面板补「使用完成 + 提交报修」双按钮；新增纯函数 `stallOwnership.ts` 与回归测试 |
+| 修复文件 | `frontend/src/views/ScanView.vue`、`frontend/src/utils/stallOwnership.ts`、`frontend/tests/stallOwnership.test.ts`、`frontend/package.json`、`scripts/verify_p0_checkout_flow.py` |
+| 关闭 | **已通过用户人工复验，2026-12-06 正式关闭**（`closed_by=user_manual_reverification`） |
+
+> 该缺陷为**前端状态映射/按钮渲染**问题，**非算法接入引入**（对比算法接入前后 `ScanView.vue` 未变）。
 
 ---
 
 ## 10. Git 版本与回滚检查点
 
-- 分支 `test/algorithm-integration`；Phase 3 固化检查点见 `docs/final_delivery_summary.md`。
+- 分支 `test/algorithm-integration`；最终基线 `00c3428` + P0 修复。
+- **最终交付标签**：`final-delivery-manual-verified-20261206`（annotated，指向本次交付提交）。
 - 回滚点：`2fbd076`（Phase 3 之前的稳定点，保留不动）。
-- 历史标签（6 个）保持不动，未覆盖、未移动。
+- 历史标签（含 `algo-*`、`mvp-baseline-*`、`final-delivery-shadow-verified-20261206` 等共 7 个）保持原指向不变，未覆盖、未移动。
+- 未 push、未 merge、未删除任何分支（本次仅授权本地冻结）。
 
 ---
 
@@ -152,6 +181,7 @@
 **已实现**
 - 三种运行模式 off/shadow/active 与 active 正式 ML 预测接入。
 - 统一用户可见预测调用链（/predict、取号响应、my_ticket）。
+- 完整使用闭环：取号/分配 → 扫码入场（`occupied`/`using`）→ 使用完成（离场）→ 隔间释放，含 P0 按钮渲染修复。
 - 有界推理、故障降级、不可服务 A/B/C 契约。
 - 预测日志（含特征快照、层、模型 SHA、延迟、data_source）。
 - 受控仿真四层评价（MVP/v12/statistical/ML）。
@@ -182,7 +212,8 @@
 ## 14. 项目启动及关闭命令
 
 ```bash
-# 隔离 Redis
+# 隔离 Redis（先创建临时目录，否则 redis-server 因目录不存在而启动失败）
+mkdir -p /tmp/campus_bath_p4_redis
 redis-server --port 6390 --save "" --appendonly no --dir /tmp/campus_bath_p4_redis --daemonize yes
 
 # 后端（active）

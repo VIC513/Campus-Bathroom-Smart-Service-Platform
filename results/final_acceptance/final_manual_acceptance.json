@@ -1,0 +1,104 @@
+{
+  "artifact": "final_manual_acceptance",
+  "title": "最终浏览器人工验收（52/52 PASS）",
+  "evidence_source": "user_manual_acceptance",
+  "executor": "user_human_browser",
+  "agent_automated": false,
+  "agent_execution_note": "本记录为用户本人于浏览器中的实际人工操作结果，非代理/自动化脚本执行；不得标记为代理自动执行。",
+  "acceptance_date": "2026-12-06",
+  "result": {
+    "items_total": 52,
+    "items_passed": 52,
+    "items_failed": 0,
+    "status": "PASS",
+    "supplementary_defects": []
+  },
+  "code_baseline": {
+    "branch": "test/algorithm-integration",
+    "base_head": "00c3428cd886602ab8ba72cd31b84c83bce466bd",
+    "accepted_on": "00c3428 + P0 修复工作区（ScanView.vue / stallOwnership.ts / stallOwnership.test.ts / package.json / verify_p0_checkout_flow.py）",
+    "algorithm_source": "d4f7e41",
+    "model_version": "v1.2.0",
+    "model_sha256": {
+      "wait_time_model.pkl": "dc9333891d972566a330d55c58d6b4bae70fde1b246f584ad4804af0cebcf87d",
+      "anomaly_model.pkl": "172ea85bea8bd752401473057d6bb9a871517f6c133a556a700f064a2de0b242"
+    }
+  },
+  "environment": {
+    "isolation": "独立隔离环境；不触碰业务 Redis 6379",
+    "redis_port": 6390,
+    "backend_port": 8000,
+    "frontend_port": 5173,
+    "algo_mode": "active",
+    "frontend_url": "http://localhost:5173",
+    "note": "隔离 Redis 以 --save \"\" --appendonly no 运行，不落盘；前端经 /api、/ws 代理至 8000。"
+  },
+  "phases": [
+    {
+      "id": "A",
+      "name": "环境启动",
+      "items_total": 4,
+      "items_passed": 4,
+      "items_failed": 0,
+      "status": "PASS"
+    },
+    {
+      "id": "B",
+      "name": "基础业务",
+      "items_total": 8,
+      "items_passed": 8,
+      "items_failed": 0,
+      "status": "PASS"
+    },
+    {
+      "id": "C",
+      "name": "使用闭环",
+      "items_total": 15,
+      "items_passed": 15,
+      "items_failed": 0,
+      "status": "PASS",
+      "note": "含 P0「使用完成按钮缺失」修复后的完整入场→使用完成→离场闭环复验。"
+    },
+    {
+      "id": "D",
+      "name": "管理员与仿真",
+      "items_total": 6,
+      "items_passed": 6,
+      "items_failed": 0,
+      "status": "PASS"
+    },
+    {
+      "id": "E",
+      "name": "ML 算法接入",
+      "items_total": 6,
+      "items_passed": 6,
+      "items_failed": 0,
+      "status": "PASS"
+    },
+    {
+      "id": "F",
+      "name": "异常与容错",
+      "items_total": 8,
+      "items_passed": 8,
+      "items_failed": 0,
+      "status": "PASS"
+    },
+    {
+      "id": "G",
+      "name": "回滚与恢复",
+      "items_total": 5,
+      "items_passed": 5,
+      "items_failed": 0,
+      "status": "PASS"
+    }
+  ],
+  "p0_defect": {
+    "id": "P0-checkout-button-missing",
+    "title": "使用完成按钮缺失（使用中页面仅剩「提交报修」，阻断完整业务闭环）",
+    "root_cause": "取号/预约后后端将隔间置为 reserved、my_ticket=calling（前端显示「使用中」）；旧 ScanView 结果卡片仅以本地 session（扫码入场后才建立）判定 isMyUsing，导致「本人已分配/使用中」的隔间回落至仅报修分支，缺少入场/使用完成操作。",
+    "status": "closed",
+    "closed_by": "user_manual_reverification",
+    "closed_date": "2026-12-06",
+    "verification": "用户于浏览器中按完整闭环重新操作：取号分配 → 扫码入场 → 点击「使用完成」→ 隔间释放；按钮存在且功能正常。"
+  }
+}

@@ -6,6 +6,13 @@ import { Html5Qrcode } from 'html5-qrcode'
 import QRCode from 'qrcode'
 import { useBathhouseStore } from '@/stores/bathhouse'
 import { useUserStore } from '@/stores/user'
+import { fetchMyTicket } from '@/api'
+import {
+  resolveMyOwnership,
+  isUsingStall,
+  isAssignedStall,
+  type MyOwnership,
+} from '@/utils/stallOwnership'
 import {
   pushReport,
   bumpFrequent,
@@ -247,8 +254,27 @@ function resolveCode(raw: string) {
   showToast(`已定位隔间 ${stallId}`)
 }
 
-/** 结果卡片当前隔间是否为本机正在使用的隔间（离场判断） */
-const isMyUsing = computed(() => result.value?.stallId === session.value?.stallId)
+/**
+ * 后端权威的「我的」状态（GET /queue/my_ticket）：
+ * - using：已扫码核销，后端确认占用中（stall_id 为正在使用的隔间）；
+ * - assigned：已取号/预约，后端为 reserved（尚未扫码入场）；
+ * 判断结果卡片里的隔间是否属于本人时以此为准，避免仅依赖本地会话
+ * 导致「本人已分配/使用中，但页面只剩报修按钮」。
+ */
+const myState = ref<MyOwnership>(null)
+
+/** 从后端刷新本人状态（使用中 / 已分配待入场 / 无） */
+async function refreshMyState() {
+  myState.value = resolveMyOwnership(await fetchMyTicket())
+}
+
+/** 结果卡片当前隔间是否为本机正在使用的隔间（本地会话或后端 using 均可判定） */
+const isMyUsing = computed(() =>
+  isUsingStall(result.value?.stallId, session.value?.stallId, myState.value),
+)
+
+/** 结果卡片当前隔间是否为后端已分配给本人、但尚未扫码入场的隔间（reserved） */
+const isMyAssigned = computed(() => isAssignedStall(result.value?.stallId, myState.value))
 
 /* ============ 入场使用 ============ */
 
@@ -296,12 +322,32 @@ async function onEnter() {
   elapsed.value = 0
   startTimer()
   startSensorMonitor() // 启动传感器监测：水流停止后自动判定离场
+  myState.value = { state: 'using', stallId: s.stallId } // 后端已核销为占用
   mode.value = 'using'
   showSuccessToast(`已入场 ${s.stallId}，传感器正在为您计时`)
   refreshResult(s.stallId)
 }
 
 /* ============ 离场：手动兜底（传感器自动判定为主，此入口仅备用） ============ */
+
+/**
+ * 使用完成（结果卡片入口）：本地无会话但后端确认为本人使用中时，
+ * 按后端状态重建最小会话，再走统一的离场流程（调用 POST /queue/scan_checkout）。
+ */
+async function onComplete() {
+  const r = result.value
+  if (!r) return
+  if (!session.value) {
+    const b = current()!
+    session.value = {
+      stallId: r.stallId,
+      bathId: b.id,
+      startAt: Date.now(),
+      waterBase: r.waterTemp ?? b.waterTemp,
+    }
+  }
+  await onExit()
+}
 
 /** 离场确认：询问是否有故障；有故障则先走报修弹窗，无故障直接完成 */
 async function onExit() {
@@ -387,6 +433,7 @@ async function finishUsage(hasFault: boolean, viaSensor = false) {
   }
   session.value = null
   result.value = null
+  myState.value = null // 后端绑定已释放，本地状态同步清空
   // 结束即回到待扫码状态（报告不在此页展示，去「我的」页查看）
   mode.value = 'idle'
   handleOnce = true
@@ -492,6 +539,8 @@ const reportPresetId = computed(() => {
 onMounted(async () => {
   // 确保浴室数据就绪（扫码页可能被直接进入，未经过首页 fetch）
   if (!store.bathhouses.length) await store.fetchBathhouses()
+  // 拉取后端本人状态：刷新后仍能识别「本人已分配/使用中」的隔间
+  await refreshMyState()
   await buildQrs()
   // 优先恢复未结束的使用中会话 / 最近报告；只有全新状态才自动启动摄像头
   if (!restoreState()) startScanner()
@@ -547,9 +596,14 @@ const resultCls = computed(() => (result.value ? stateOf(result.value).cls : '')
             <span>水流传感器</span>
           </div>
         </div>
-        <button class="exit-btn" @click="onExit">
-          <van-icon name="passed" /> 立即结束（备用）
-        </button>
+        <div class="using-actions">
+          <button class="exit-btn" @click="onExit">
+            <van-icon name="passed" /> 使用完成
+          </button>
+          <button class="repair-btn" @click="showReport = true">
+            <van-icon name="warning-o" /> 提交报修
+          </button>
+        </div>
       </div>
 
       <template v-else>
@@ -614,9 +668,9 @@ const resultCls = computed(() => (result.value ? stateOf(result.value).cls : '')
               <div class="ri-sub">{{ result.zone }} · 隔间 {{ result.stallId }}</div>
             </div>
           </div>
-          <!-- 按状态给操作：空闲→入场使用；本机使用中→结束使用；他人使用中/维修→仅报修 -->
+          <!-- 按状态给操作：空闲/本人已分配→入场使用；本人使用中→使用完成；他人使用中/维修→仅报修 -->
           <div class="result-actions">
-            <template v-if="result.status === 'idle'">
+            <template v-if="result.status === 'idle' || isMyAssigned">
               <button class="reserve-btn" @click="onEnter">
                 <van-icon name="passed" /> 入场使用
               </button>
@@ -625,8 +679,11 @@ const resultCls = computed(() => (result.value ? stateOf(result.value).cls : '')
               </button>
             </template>
             <template v-else-if="isMyUsing">
-              <button class="reserve-btn" @click="onExit">
-                <van-icon name="passed" /> 结束使用（离场）
+              <button class="reserve-btn" @click="onComplete">
+                <van-icon name="passed" /> 使用完成
+              </button>
+              <button class="repair-btn" @click="showReport = true">
+                <van-icon name="warning-o" /> 提交报修
               </button>
             </template>
             <template v-else>
@@ -995,8 +1052,13 @@ const resultCls = computed(() => (result.value ? stateOf(result.value).cls : '')
   font-size: 10px;
   color: var(--text-sub);
 }
+/* 使用中面板操作：使用完成（主）+ 提交报修（辅） */
+.using-actions {
+  display: flex;
+  gap: 10px;
+}
 .exit-btn {
-  width: 100%;
+  flex: 1;
   border: none;
   border-radius: 10px;
   background: linear-gradient(135deg, #0fdc78, #05994f);

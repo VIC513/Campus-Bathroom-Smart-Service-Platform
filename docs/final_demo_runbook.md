@@ -5,12 +5,15 @@
 > 目标：在**隔离环境**（独立 Redis 端口，不触碰业务 Redis 6379）完成 active 模式的浏览器人工复验。
 > 说明：本 Runbook 命令均基于当前项目实际配置（`main.py` / `algo_shadow.py` / `algo_runtime/` / `frontend/vite.config.ts`）核对，未使用未经核实的环境变量或接口。
 
-前置约定（下称 `$ROOT`）：
+前置约定（下称 `$ROOT`）：**每打开一个新终端，先执行下面两行**，否则后续命令中的 `$ROOT` 为空、`cd "$ROOT"` 会失败。
 
 ```bash
 export ROOT=/Users/vic/Campus-Bathroom-Smart-Service-Platform
 cd "$ROOT"
 ```
+
+> 下文每个新开终端/独立命令块若用到 `$ROOT`，均须先完成上述 `export`（或改用绝对路径）。
+> 各步骤命令块内已按此约定补上 `cd "$ROOT"`。
 
 ---
 
@@ -44,6 +47,9 @@ pgrep -fl "uvicorn main:app" || echo "无旧后端在运行"
 
 ```bash
 # 若 6390 已在运行可直接复用；否则新建（关闭持久化，纯内存，退出即清空）
+# 注意：必须先创建 --dir 指定的临时目录，否则 redis-server 因目录不存在而启动失败
+mkdir -p /tmp/campus_bath_p4_redis
+
 redis-server --port 6390 --save "" --appendonly no \
   --dir /tmp/campus_bath_p4_redis --daemonize yes
 
@@ -141,15 +147,21 @@ curl -s -X POST http://localhost:8000/sim/reset -H "$AUTH"
 ## 7. 查看真实 API 预测结果及预测来源
 
 ```bash
-# 当前等待时间预测（含来源可观测字段）
+# 当前等待时间预测（含来源可观测字段）—— /predict 返回单个 JSON，可直接 json.tool
 curl -s http://localhost:8000/predict | python3 -m json.tool
 
 # 关注：prediction_layer=ml（正常）/ v12_rule（降级）/ unavailable（全不可服务）
 #       prediction_status=ok / degraded / unavailable
 #       fallback_reason、mode=active、service_state=A/B/C、unavailable、wait_minutes
 
-# 查看预测日志（每条含 prediction_id、特征快照、层、模型 SHA、延迟、data_source）
-tail -n 3 "$ROOT/results/final_acceptance/active_demo.jsonl" | python3 -m json.tool
+# 查看预测日志（该文件是 JSONL：每行一个独立 JSON 对象）。
+# 注意：不能对多行 JSONL 直接 `python3 -m json.tool`（会报 Extra data），必须逐行解析：
+tail -n 3 "$ROOT/results/final_acceptance/active_demo.jsonl" | python3 -c '
+import sys, json
+for line in sys.stdin:
+    line = line.strip()
+    if line:
+        print(json.dumps(json.loads(line), ensure_ascii=False, indent=2))'
 ```
 
 > 多个不同负载快照的对照（低/中/高队列）见 `docs/algorithm_phase3_report.md` §6（G2 表）。
@@ -179,11 +191,19 @@ curl -s -X POST http://localhost:8000/admin/maintenance-all -H "$AUTH"
 在不影响主业务的前提下制造降级（任选一种）：
 
 ```bash
-# 方式 A：模拟推理进程不可用 —— 用不存在的解释器重启一个演示后端（独立端口 8001）
+# 方式 A：模拟推理进程不可用 —— 用不存在的解释器另起一个演示后端（独立端口 8001）
 #   （不干扰 8000 的演示；用于观察 process_unavailable 降级）
+#
+# 隔离要点：8001 若与 8000 共用同一 Redis 库（同为 6390/DB0），两进程会读写同一份
+#   隔间/队列状态，甚至各自驱动仿真器，产生状态互相干扰。故 8001 必须使用独立
+#   的 REDIS_DB（此处 DB=1）。新库启动时后端会自动初始化 15 个空闲隔间（redis_init），
+#   故 /predict 仍能正常判定 service_state 并给出降级结果。
+export ROOT=/Users/vic/Campus-Bathroom-Smart-Service-Platform
 cd "$ROOT"
-JWT_SECRET="phase4-demo-secret-20261206" REDIS_PORT=6390 ALGO_MODE=active \
-ALGO_PYTHON="/nonexistent/python" ALGO_SHADOW_DATA_SOURCE=test \
+JWT_SECRET="phase4-demo-secret-20261206" \
+REDIS_HOST=127.0.0.1 REDIS_PORT=6390 REDIS_DB=1 \
+ALGO_MODE=active ALGO_SHADOW_DATA_SOURCE=test \
+ALGO_PYTHON="/nonexistent/python" \
 ALGO_SHADOW_LOG="$ROOT/results/final_acceptance/degraded_demo.jsonl" \
 .venv/bin/python -m uvicorn main:app --host 127.0.0.1 --port 8001
 # 另开终端：
@@ -191,7 +211,7 @@ curl -s http://localhost:8001/predict | python3 -m json.tool
 # 期望：prediction_layer=v12_rule、prediction_status=degraded、fallback_reason=process_unavailable
 #       仍返回有限等待时间（合法请求有界降级，不丢请求）
 
-# 方式 B：演示推理超时 —— 用极小时间预算启动
+# 方式 B：演示推理超时 —— 用极小时间预算启动（同样加 REDIS_DB=1 以便与 8000 隔离）
 ALGO_SHADOW_TIMEOUT_S=0.001  # 加到上面启动命令的环境变量中
 # 期望：fallback_reason=inference_timeout、layer=v12_rule
 ```
@@ -232,18 +252,26 @@ pgrep -fl "redis-server.*6379" && echo "业务 Redis 6379 保持运行（预期�
 
 ## 12. 切换回 off / shadow 的方法
 
-只需改变后端启动命令中的 `ALGO_MODE`，其余不变：
+只需改变后端启动命令中的 `ALGO_MODE`，其余**隔离相关变量必须一并保留**——否则后端会连到业务 Redis **6379**（危险）。
 
 ```bash
+export ROOT=/Users/vic/Campus-Bathroom-Smart-Service-Platform
+cd "$ROOT"
+
+# 公共隔离环境（每次启动都必须带上：Redis 隔离 + 固定密钥 + 独立解释器 + 测试数据源）
+COMMON_ENV='JWT_SECRET=phase4-demo-secret-20261206 REDIS_HOST=127.0.0.1 REDIS_PORT=6390 REDIS_DB=0 ALGO_SHADOW_DATA_SOURCE=test ALGO_PYTHON='"$ROOT"'/.venv-algo/bin/python'
+
 # off（默认，不启动 worker，纯规则）
-ALGO_MODE=off    .venv/bin/python -m uvicorn main:app --host 127.0.0.1 --port 8000
+env $COMMON_ENV ALGO_MODE=off    .venv/bin/python -m uvicorn main:app --host 127.0.0.1 --port 8000
 
 # shadow（用户可见仍为规则，ML 后台对照写日志）
-ALGO_MODE=shadow .venv/bin/python -m uvicorn main:app --host 127.0.0.1 --port 8000
+env $COMMON_ENV ALGO_MODE=shadow .venv/bin/python -m uvicorn main:app --host 127.0.0.1 --port 8000
 
 # active（正式 ML）
-ALGO_MODE=active .venv/bin/python -m uvicorn main:app --host 127.0.0.1 --port 8000
+env $COMMON_ENV ALGO_MODE=active .venv/bin/python -m uvicorn main:app --host 127.0.0.1 --port 8000
 ```
+
+> 反例（**不要**这样写）：`ALGO_MODE=off .venv/bin/python -m uvicorn main:app ...` —— 缺 `REDIS_PORT=6390` 等隔离变量会默认连业务 Redis 6379，可能污染真实数据。
 
 > 兼容：若未设置 `ALGO_MODE`，则由旧开关推导（`ALGO_ENABLED=true → shadow`，`false → off`）；默认 `off`。
 > 故障即时回退：把 `ALGO_MODE` 改回 `off` 并重启后端，即完全回退到原规则行为（也可通过停止 worker 触发 `v12_rule` 降级，无需重启）。
@@ -253,4 +281,7 @@ ALGO_MODE=active .venv/bin/python -m uvicorn main:app --host 127.0.0.1 --port 80
 ## 附：与自动化验收的关系
 
 - 自动化：`scripts/verify_phase3_active.py`（76/76 PASS，G1–G8）——**工程接入验收**。
-- 本 Runbook：**active 模式浏览器人工复验**，需由用户亲自完成；通过后方可创建「最终人工验收通过」标签（本阶段未创建）。
+- 本地隔离回归：`scripts/verify_p0_checkout_flow.py`（off/active 各 21 项，**42/42 PASS**）——P0 离场链路回归。
+- 前端单测：`cd frontend && npm run test:unit`（`node --test`，**20/20 PASS**）。
+- 本 Runbook 描述的 **active 模式浏览器人工复验**已由用户于 **2026-12-06** 亲自完成：**52/52 PASS，无补充缺陷**，P0「使用完成按钮缺失」正式关闭。
+  - 结构化记录：`results/final_acceptance/final_manual_acceptance.json`（`evidence_source=user_manual_acceptance`）。

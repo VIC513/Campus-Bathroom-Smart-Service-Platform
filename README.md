@@ -180,3 +180,20 @@
 4. `POST /queue/scan_checkin` 传入 F01，模拟线下扫码（票号随即被消费，可再次取号需先离场）。
 5. 观察 `GET /stalls` 中 F01 变成红色的 `occupied`。
 6. `POST /queue/scan_checkout` 传入 F01 模拟离场，观察 F01 恢复 `idle`；也可启动仿真器观察自动流转。
+
+---
+
+## 🧠 五、 算法接入（off / shadow / active）与最终交付
+
+- **等待时间预测**（LightGBM `v1.2.0`）通过统一入口 `algo_shadow.predict_user_visible(...)` 接入用户可见调用链（`/predict`、取号响应、`GET /queue/my_ticket`）。三模式由环境变量 `ALGO_MODE` 控制，**默认 `off`**：
+  - `off`：原 MVP 规则；
+  - `shadow`：用户可见仍为规则，ML 后台对照写日志；
+  - `active`：正式返回 ML；推理故障时有界降级为 `v12_rule`，全部隔间不可服务时返回 `unavailable`。
+- **独立推理运行环境**：推理在 `.venv-algo` 子进程（含 `lightgbm`）中执行，主 `.venv` **不导入** ML 库。
+- **使用闭环**：取号/分配（后端 `reserved`、`my_ticket=calling`）→ 扫码入场（`occupied`、`using`）→ **使用完成** → 离场释放。P0「使用完成按钮缺失」缺陷已修复并关闭。
+- **测试与构建**：
+  - 前端单元测试：`cd frontend && npm run test:unit`（`node --test`，20/20）
+  - 前端生产构建：`cd frontend && npm run build`
+  - P0 离场链路隔离回归：`.venv/bin/python scripts/verify_p0_checkout_flow.py`（42/42；使用隔离 Redis/端口，**不触碰业务 Redis 6379**）
+- **最终交付文档**：`docs/final_delivery_summary.md`（总览）、`docs/final_system_acceptance_report.md`（验收）、`docs/final_demo_runbook.md`（演示/人工复验 Runbook）；人工验收结果见 `results/final_acceptance/final_manual_acceptance.json`（**52/52 PASS**）。
+- **口径声明**：水温、浴室负载为**仿真值**（非真实传感器实测）；异常检测、跨区域推荐**未接入**正式业务。
